@@ -3,7 +3,7 @@ import { Copy, Check, QrCode, Building, AlertTriangle } from 'lucide-react';
 
 interface RegistrationPaymentProps {
   category: string;
-  fee: number | null;
+  fee?: number | null;
   qrUrl: string | null;
 }
 
@@ -35,12 +35,12 @@ export const RegistrationPayment: React.FC<RegistrationPaymentProps> = ({
       {/* Header */}
       <div className="text-center mb-6">
         <h3 className="font-serif text-lg sm:text-xl font-bold text-primary">
-          {category && fee
-            ? `Registration Fee: ₹${fee.toLocaleString('en-IN')}`
-            : 'Select a Category to View Registration Fees'}
+          {category
+            ? `Registration Pass & Verification — ${category}`
+            : 'Select a Category to View Official QR & Bank Details'}
         </h3>
         <p className="text-xs sm:text-sm text-on-surface-variant mt-1">
-          Pay the registration fee for your selected category using the UPI QR code or bank account details below.
+          Complete your registration verification using the official UPI QR code or bank account details below.
         </p>
       </div>
 
@@ -52,18 +52,18 @@ export const RegistrationPayment: React.FC<RegistrationPaymentProps> = ({
             <div className="relative group">
               <img
                 src={qrUrl}
-                alt={`UPI QR Code for ${category} fee ₹${fee}`}
+                alt={`Official UPI QR Code for ${category}`}
                 className="w-48 h-48 sm:w-52 sm:h-52 object-contain bg-white rounded-xl p-2.5 shadow-md border-2 border-primary/40"
               />
               <span className="block text-center mt-3 text-xs font-bold uppercase tracking-wider text-primary">
-                Scan QR Code to Pay ₹{fee?.toLocaleString('en-IN')}
+                Official UPI QR Code
               </span>
             </div>
           ) : (
             <div className="w-48 h-48 sm:w-52 sm:h-52 flex flex-col items-center justify-center text-center p-4 border border-dashed border-outline-variant/60 rounded-xl bg-surface-container">
               <QrCode className="w-12 h-12 text-on-surface-variant/40 mb-2" />
               <span className="text-xs text-on-surface-variant">
-                Select your category above to generate official UPI QR Code
+                Select your category above to view official UPI QR Code
               </span>
             </div>
           )}

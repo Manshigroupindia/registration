@@ -1698,20 +1698,22 @@
     const registrationQr = document.getElementById("registrationQr");
 
     const registrationOptions = {
-        "Seminar": {
-            fee: 1500,
+        "Masterclass – Makeup Seminar": {
             qr: "https://jantalive.in/wp-content/uploads/2026/10/Screenshot_14-10-2026_204735_moviq.in_.jpeg"
         },
-        "Award Show": {
-            fee: 3000,
+        "Red Carpet – Award Show": {
             qr: "https://jantalive.in/wp-content/uploads/2026/10/Screenshot_14-10-2026_204929_moviq.in_.jpeg"
         },
-        "Makeup Competition": {
-            fee: 3500,
+        "Runway – Makeup Comp.": {
             qr: "https://jantalive.in/wp-content/uploads/2026/10/Screenshot_14-10-2026_205842_moviq.in_.jpeg"
         },
-        "VIP Guest": {
-            fee: 5000,
+        "Privileged Pass – VIP Guest": {
+            qr: "https://jantalive.in/wp-content/uploads/2026/10/Screenshot_14-10-2026_205625_moviq.in_.jpeg"
+        },
+        "Special Guest": {
+            qr: "https://jantalive.in/wp-content/uploads/2026/10/Screenshot_14-10-2026_205625_moviq.in_.jpeg"
+        },
+        "Chief Guest": {
             qr: "https://jantalive.in/wp-content/uploads/2026/10/Screenshot_14-10-2026_205625_moviq.in_.jpeg"
         }
     };
@@ -1720,17 +1722,17 @@
         const selected = registrationOptions[registrationType.value];
 
         if (!selected) {
-            registrationFeeHeading.textContent = "Select a category to view Registration Fees";
+            registrationFeeHeading.textContent = "Select a category to view details";
             registrationQr.removeAttribute("src");
             registrationFeeInput.value = "";
             return;
         }
 
         registrationFeeHeading.textContent =
-            "Registration Fee: ₹" + selected.fee.toLocaleString("en-IN");
+            "Registration Pass: " + registrationType.value;
         registrationQr.src = selected.qr;
-        registrationQr.alt = "UPI QR Code for " + registrationType.value + " registration fee of ₹" + selected.fee;
-        registrationFeeInput.value = String(selected.fee);
+        registrationQr.alt = "UPI QR Code for " + registrationType.value;
+        registrationFeeInput.value = "";
     }
 
     registrationType.addEventListener("change", updateRegistrationFee);

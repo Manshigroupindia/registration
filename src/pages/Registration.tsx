@@ -47,26 +47,30 @@ export const Registration: React.FC = () => {
         </div>
 
         {/* Core Categories Banner */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4 max-w-4xl mx-auto">
-          <div className="p-3.5 rounded-2xl bg-surface-container border border-outline-variant/50 text-center">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4 max-w-5xl mx-auto">
+          <div className="p-3.5 rounded-2xl bg-surface-container border border-outline-variant/50 text-center flex flex-col justify-center">
             <span className="text-[10px] uppercase tracking-widest text-primary font-bold block mb-1">Masterclass</span>
             <h3 className="font-serif font-bold text-sm sm:text-base text-on-surface">Makeup Seminar</h3>
-            <span className="text-xs text-primary font-semibold">₹1,500</span>
           </div>
-          <div className="p-3.5 rounded-2xl bg-surface-container border border-outline-variant/50 text-center">
+          <div className="p-3.5 rounded-2xl bg-surface-container border border-outline-variant/50 text-center flex flex-col justify-center">
             <span className="text-[10px] uppercase tracking-widest text-primary font-bold block mb-1">Red Carpet</span>
             <h3 className="font-serif font-bold text-sm sm:text-base text-on-surface">Award Show</h3>
-            <span className="text-xs text-primary font-semibold">₹3,000</span>
           </div>
-          <div className="p-3.5 rounded-2xl bg-surface-container border border-outline-variant/50 text-center">
+          <div className="p-3.5 rounded-2xl bg-surface-container border border-outline-variant/50 text-center flex flex-col justify-center">
             <span className="text-[10px] uppercase tracking-widest text-primary font-bold block mb-1">Runway</span>
             <h3 className="font-serif font-bold text-sm sm:text-base text-on-surface">Makeup Comp.</h3>
-            <span className="text-xs text-primary font-semibold">₹3,500</span>
           </div>
-          <div className="p-3.5 rounded-2xl bg-surface-container border border-outline-variant/50 text-center">
+          <div className="p-3.5 rounded-2xl bg-surface-container border border-outline-variant/50 text-center flex flex-col justify-center">
             <span className="text-[10px] uppercase tracking-widest text-primary font-bold block mb-1">Privileged Pass</span>
             <h3 className="font-serif font-bold text-sm sm:text-base text-on-surface">VIP Guest</h3>
-            <span className="text-xs text-primary font-semibold">₹5,000</span>
+          </div>
+          <div className="p-3.5 rounded-2xl bg-surface-container border border-outline-variant/50 text-center flex flex-col justify-center">
+            <span className="text-[10px] uppercase tracking-widest text-primary font-bold block mb-1">Special</span>
+            <h3 className="font-serif font-bold text-sm sm:text-base text-on-surface">Special Guest</h3>
+          </div>
+          <div className="p-3.5 rounded-2xl bg-surface-container border border-outline-variant/50 text-center flex flex-col justify-center">
+            <span className="text-[10px] uppercase tracking-widest text-primary font-bold block mb-1">Chief</span>
+            <h3 className="font-serif font-bold text-sm sm:text-base text-on-surface">Chief Guest</h3>
           </div>
         </div>
 

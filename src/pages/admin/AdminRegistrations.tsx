@@ -17,6 +17,15 @@ import {
   ExternalLink
 } from 'lucide-react';
 
+const OFFICIAL_CATEGORIES = [
+  'Masterclass – Makeup Seminar',
+  'Red Carpet – Award Show',
+  'Runway – Makeup Comp.',
+  'Privileged Pass – VIP Guest',
+  'Special Guest',
+  'Chief Guest',
+];
+
 export const AdminRegistrations: React.FC = () => {
   const [registrations, setRegistrations] = useState<Registration[]>([]);
   const [search, setSearch] = useState('');
@@ -54,6 +63,10 @@ export const AdminRegistrations: React.FC = () => {
     fetchRecords();
   };
 
+  // Extract any legacy categories in the database (e.g. 'Mr', 'Miss', 'Mrs', 'Seminar')
+  const existingCategories = Array.from(new Set(registrations.map((r) => r.category).filter(Boolean)));
+  const legacyCategories = existingCategories.filter((cat) => !OFFICIAL_CATEGORIES.includes(cat));
+
   const filtered = registrations.filter((r) => {
     const query = search.toLowerCase();
     const matchQuery =
@@ -63,7 +76,9 @@ export const AdminRegistrations: React.FC = () => {
       r.phone.includes(query) ||
       r.city.toLowerCase().includes(query);
 
-    const matchCategory = categoryFilter === 'All' || r.category === categoryFilter;
+    const matchCategory =
+      categoryFilter === 'All' ||
+      r.category.toLowerCase() === categoryFilter.toLowerCase();
     const matchStatus = statusFilter === 'All' || r.status === statusFilter;
 
     return matchQuery && matchCategory && matchStatus;
@@ -99,12 +114,31 @@ export const AdminRegistrations: React.FC = () => {
               <select
                 value={categoryFilter}
                 onChange={(e) => setCategoryFilter(e.target.value)}
-                className="px-space-md py-2.5 rounded-xl bg-surface-container-high text-on-surface font-label-sm text-xs uppercase focus:outline-none focus:ring-1 focus:ring-primary border border-outline-variant/30"
+                className="px-space-md py-2.5 rounded-xl bg-surface-container-high text-on-surface font-label-sm text-xs focus:outline-none focus:ring-1 focus:ring-primary border border-outline-variant/30"
               >
-                <option value="All">All Categories</option>
-                <option value="Mr">Mr Category</option>
-                <option value="Miss">Miss Category</option>
-                <option value="Mrs">Mrs Category</option>
+                <option value="All">All Categories ({registrations.length})</option>
+                <optgroup label="Official Categories">
+                  {OFFICIAL_CATEGORIES.map((cat) => {
+                    const count = registrations.filter((r) => r.category === cat).length;
+                    return (
+                      <option key={cat} value={cat}>
+                        {cat} {count > 0 ? `(${count})` : ''}
+                      </option>
+                    );
+                  })}
+                </optgroup>
+                {legacyCategories.length > 0 && (
+                  <optgroup label="Historical Categories">
+                    {legacyCategories.map((cat) => {
+                      const count = registrations.filter((r) => r.category === cat).length;
+                      return (
+                        <option key={cat} value={cat}>
+                          {cat} {count > 0 ? `(${count})` : ''}
+                        </option>
+                      );
+                    })}
+                  </optgroup>
+                )}
               </select>
 
               <select
@@ -249,8 +283,8 @@ export const AdminRegistrations: React.FC = () => {
                 <h3 className="font-headline-md text-headline-md text-on-surface font-bold">
                   {selectedRecord.fullName}
                 </h3>
-                <span className="font-label-sm text-xs text-tertiary uppercase font-bold">
-                  {selectedRecord.category} Category • {selectedRecord.experienceLevel}
+                <span className="font-label-sm text-xs text-tertiary font-bold">
+                  {selectedRecord.category} • {selectedRecord.experienceLevel}
                 </span>
               </div>
             </div>

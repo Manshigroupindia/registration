@@ -1,4 +1,12 @@
-export type PageantCategory = 'Mr' | 'Miss' | 'Mrs';
+export type RegistrationCategory =
+  | 'Masterclass – Makeup Seminar'
+  | 'Red Carpet – Award Show'
+  | 'Runway – Makeup Comp.'
+  | 'Privileged Pass – VIP Guest'
+  | 'Special Guest'
+  | 'Chief Guest';
+
+export type PageantCategory = 'Mr' | 'Miss' | 'Mrs' | RegistrationCategory | string;
 
 export type ParticipationTrack = 
   | 'Modeling'
@@ -16,7 +24,7 @@ export interface Registration {
   id: string; // e.g. ICG-2026-REG-1042
   fullName: string;
   dob: string;
-  category: PageantCategory;
+  category: RegistrationCategory | PageantCategory | string;
   email: string;
   phone: string;
   city: string;

@@ -31,21 +31,36 @@ const EMAILJS_PUBLIC_KEY = 'EumEBVWl0H9x_zmxs';
 const EMAILJS_SERVICE_ID = 'service_vp0w4j6';
 const EMAILJS_TEMPLATE_ID = 'template_p9t0mfl';
 
-const CATEGORY_CONFIG: Record<string, { fee: number; qr: string }> = {
+const CATEGORY_CONFIG: Record<string, { qr: string }> = {
+  'Masterclass – Makeup Seminar': {
+    qr: 'https://jantalive.in/wp-content/uploads/2026/10/Screenshot_14-10-2026_204735_moviq.in_.jpeg',
+  },
+  'Red Carpet – Award Show': {
+    qr: 'https://jantalive.in/wp-content/uploads/2026/10/Screenshot_14-10-2026_204929_moviq.in_.jpeg',
+  },
+  'Runway – Makeup Comp.': {
+    qr: 'https://jantalive.in/wp-content/uploads/2026/10/Screenshot_14-10-2026_205842_moviq.in_.jpeg',
+  },
+  'Privileged Pass – VIP Guest': {
+    qr: 'https://jantalive.in/wp-content/uploads/2026/10/Screenshot_14-10-2026_205625_moviq.in_.jpeg',
+  },
+  'Special Guest': {
+    qr: 'https://jantalive.in/wp-content/uploads/2026/10/Screenshot_14-10-2026_205625_moviq.in_.jpeg',
+  },
+  'Chief Guest': {
+    qr: 'https://jantalive.in/wp-content/uploads/2026/10/Screenshot_14-10-2026_205625_moviq.in_.jpeg',
+  },
+  // Backward compatibility legacy mappings
   'Seminar': {
-    fee: 1500,
     qr: 'https://jantalive.in/wp-content/uploads/2026/10/Screenshot_14-10-2026_204735_moviq.in_.jpeg',
   },
   'Award Show': {
-    fee: 3000,
     qr: 'https://jantalive.in/wp-content/uploads/2026/10/Screenshot_14-10-2026_204929_moviq.in_.jpeg',
   },
   'Makeup Competition': {
-    fee: 3500,
     qr: 'https://jantalive.in/wp-content/uploads/2026/10/Screenshot_14-10-2026_205842_moviq.in_.jpeg',
   },
   'VIP Guest': {
-    fee: 5000,
     qr: 'https://jantalive.in/wp-content/uploads/2026/10/Screenshot_14-10-2026_205625_moviq.in_.jpeg',
   },
 };
@@ -165,7 +180,7 @@ export const RegistrationForm: React.FC = () => {
       return;
     }
     if (!paymentUrl) {
-      setFormError('Please wait for the Registration Fees Screenshot upload to complete.');
+      setFormError('Please wait for the Verification / Transaction Receipt Screenshot upload to complete.');
       return;
     }
 
@@ -181,8 +196,6 @@ export const RegistrationForm: React.FC = () => {
       return;
     }
 
-    const currentFee = CATEGORY_CONFIG[category]?.fee || 0;
-
     setIsSubmitting(true);
 
     try {
@@ -192,7 +205,7 @@ export const RegistrationForm: React.FC = () => {
       formData.append('mobile', mobile.trim());
       formData.append('email', email.trim());
       formData.append('registration_type', category);
-      formData.append('registration_fee', String(currentFee));
+      formData.append('registration_fee', '');
       formData.append('photo_url', photoUrl);
       formData.append('portfolio_url', portfolioUrl);
       formData.append('id_proof_url', idProofUrl);
@@ -260,7 +273,7 @@ export const RegistrationForm: React.FC = () => {
           name: name.trim(),
           mobile: mobile.trim(),
           registration_type: category,
-          registration_fee: String(currentFee),
+          registration_fee: 'N/A',
           photo_url: photoUrl,
           video_link: videoLink.trim(),
           information_confirmation: infoConfirmation ? 'Confirmed' : 'Not confirmed',
@@ -280,21 +293,23 @@ export const RegistrationForm: React.FC = () => {
       }
 
       // 7. Save in local/Firebase registry for Admin Dashboard persistence
-      const pageantCategory: PageantCategory = category.toLowerCase().includes('mr') 
-        ? 'Mr' 
-        : category.toLowerCase().includes('mrs') 
-        ? 'Mrs' 
-        : 'Miss';
-
       const registryResult = await registrationService.submit({
         fullName: name.trim(),
         dob: '2000-01-01',
-        category: pageantCategory,
+        category: category,
         email: email.trim(),
         phone: mobile.trim(),
         city: 'Delhi NCR',
         state: 'Delhi',
-        interestedIn: [category.includes('Makeup') ? 'Makeup Competition' : category.includes('Seminar') ? 'Makeup Artist' : 'Modeling'],
+        interestedIn: [
+          category.includes('Makeup')
+            ? 'Makeup Competition'
+            : category.includes('Seminar') || category.includes('Masterclass')
+            ? 'Makeup Artist'
+            : category.includes('Guest')
+            ? 'Other'
+            : 'Modeling',
+        ],
         experienceLevel: 'Professional',
         portfolioUrl: portfolioUrl,
         shortIntroduction: aboutYourself.trim(),
@@ -426,7 +441,7 @@ export const RegistrationForm: React.FC = () => {
           Mr / Miss / Mrs Iconic Creation Of God
         </h1>
         <p className="text-xs sm:text-sm text-on-surface-variant mt-2 max-w-xl mx-auto">
-          Please fill in all the required details carefully. Upload all required credentials and proof of payment before submission.
+          Please fill in all the required details carefully. Upload all required credentials and verification documents before submission.
         </p>
       </div>
 
@@ -510,16 +525,18 @@ export const RegistrationForm: React.FC = () => {
                 className="w-full px-4 py-3 rounded-xl bg-surface border border-outline-variant/60 text-on-surface focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary text-sm transition-all"
               >
                 <option value="">Select a category</option>
-                <option value="Seminar">Seminar (₹1,500)</option>
-                <option value="Award Show">Award Show (₹3,000)</option>
-                <option value="Makeup Competition">Makeup Competition (₹3,500)</option>
-                <option value="VIP Guest">VIP Guest (₹5,000)</option>
+                <option value="Masterclass – Makeup Seminar">Masterclass – Makeup Seminar</option>
+                <option value="Red Carpet – Award Show">Red Carpet – Award Show</option>
+                <option value="Runway – Makeup Comp.">Runway – Makeup Comp.</option>
+                <option value="Privileged Pass – VIP Guest">Privileged Pass – VIP Guest</option>
+                <option value="Special Guest">Special Guest</option>
+                <option value="Chief Guest">Chief Guest</option>
               </select>
-              {/* Hidden field for Formcarry fee */}
+              {/* Hidden field for Formcarry compatibility */}
               <input
                 type="hidden"
                 name="registration_fee"
-                value={selectedCategoryData?.fee || ''}
+                value=""
               />
             </div>
           </div>
@@ -581,28 +598,27 @@ export const RegistrationForm: React.FC = () => {
           </div>
         </div>
 
-        {/* SECTION 4: REGISTRATION FEES & PAYMENT DETAILS */}
+        {/* SECTION 4: REGISTRATION & VERIFICATION DETAILS */}
         <div>
           <div className="flex items-center gap-2.5 pb-3 border-b border-outline-variant/30 mb-5">
             <Sparkles className="w-5 h-5 text-primary" />
             <h2 className="font-serif text-lg sm:text-xl font-bold text-on-surface">
-              Registration Fees & Payment
+              Registration & Verification Details
             </h2>
           </div>
 
           <RegistrationPayment
             category={category}
-            fee={selectedCategoryData?.fee || null}
             qrUrl={selectedCategoryData?.qr || null}
           />
 
-          {/* Payment Screenshot Upload */}
+          {/* Verification Screenshot Upload */}
           <div className="mt-5">
             <FileUploadField
-              label="Attach Registration Fees Screenshot"
+              label="Attach Verification / Transaction Receipt Screenshot"
               required={true}
               accept=".jpg,.jpeg,.png,.webp,.pdf"
-              helpText="Upload the transaction receipt or payment confirmation screenshot"
+              helpText="Upload the transaction receipt, invitation pass, or verification screenshot"
               name="nomination_fees_screenshot_url"
               value={paymentUrl}
               onChange={setPaymentUrl}
