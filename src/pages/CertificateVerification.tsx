@@ -20,7 +20,10 @@ import {
 import { SEO } from '../components/common/SEO';
 import { CertificateRecord } from '../types';
 import { certificateService } from '../services/certificateService';
-import { downloadCertificateFromUrl } from '../services/cloudinaryCertificateService';
+import {
+  downloadCertificateFromUrl,
+  fetchCertificateBlob,
+} from '../services/cloudinaryCertificateService';
 
 type VerificationState = 'idle' | 'verified' | 'invalid' | 'error';
 
@@ -36,11 +39,56 @@ export const CertificateVerification: React.FC = () => {
   const [fetchError, setFetchError] = useState<string | null>(null);
 
   const [previewLoaded, setPreviewLoaded] = useState(false);
-  const [previewError, setPreviewError] = useState(false);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+  const [pdfBlob, setPdfBlob] = useState<Blob | null>(null);
+  const [pdfBlobUrl, setPdfBlobUrl] = useState<string | null>(null);
   const [isDownloading, setIsDownloading] = useState(false);
   const [downloadError, setDownloadError] = useState<string | null>(null);
 
   const inputRef = useRef<HTMLInputElement>(null);
+  const activeBlobUrlRef = useRef<string | null>(null);
+
+  const clearPdfBlobState = () => {
+    if (activeBlobUrlRef.current) {
+      URL.revokeObjectURL(activeBlobUrlRef.current);
+      activeBlobUrlRef.current = null;
+    }
+    setPdfBlob(null);
+    setPdfBlobUrl(null);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (activeBlobUrlRef.current) {
+        URL.revokeObjectURL(activeBlobUrlRef.current);
+      }
+    };
+  }, []);
+
+  const isRecordPdf = (cert: CertificateRecord | null) =>
+    cert !== null &&
+    (cert.cloudinaryResourceType === 'raw' || cert.fileFormat.toLowerCase() === 'pdf');
+
+  const loadPdfForPreview = async (cert: CertificateRecord) => {
+    clearPdfBlobState();
+    setPreviewLoaded(false);
+    setPreviewError(null);
+
+    const fetched = await fetchCertificateBlob(cert.certificateUrl, true);
+    if (!fetched.ok || !fetched.blobUrl || !fetched.blob) {
+      setPreviewError(
+        fetched.error ||
+          'Unable to load certificate PDF preview. The file may currently be restricted on the hosting server.'
+      );
+      setPreviewLoaded(true);
+      return;
+    }
+
+    activeBlobUrlRef.current = fetched.blobUrl;
+    setPdfBlob(fetched.blob);
+    setPdfBlobUrl(fetched.blobUrl);
+    setPreviewLoaded(true);
+  };
 
   const runVerification = async (rawId: string) => {
     const trimmed = rawId.trim();
@@ -48,6 +96,7 @@ export const CertificateVerification: React.FC = () => {
       setInputError('Please enter a Certificate ID to verify.');
       setVerificationState('idle');
       setRecord(null);
+      clearPdfBlobState();
       return;
     }
 
@@ -55,7 +104,8 @@ export const CertificateVerification: React.FC = () => {
     setFetchError(null);
     setDownloadError(null);
     setPreviewLoaded(false);
-    setPreviewError(false);
+    setPreviewError(null);
+    clearPdfBlobState();
     setIsVerifying(true);
 
     try {
@@ -63,9 +113,15 @@ export const CertificateVerification: React.FC = () => {
       if (matched) {
         setRecord(matched);
         setVerificationState('verified');
+        setIsVerifying(false);
+
+        if (isRecordPdf(matched)) {
+          await loadPdfForPreview(matched);
+        }
       } else {
         setRecord(null);
         setVerificationState('invalid');
+        setIsVerifying(false);
       }
     } catch (err: any) {
       setRecord(null);
@@ -73,7 +129,6 @@ export const CertificateVerification: React.FC = () => {
       setFetchError(
         err?.message || 'Unable to verify certificate right now. Please try again shortly.'
       );
-    } finally {
       setIsVerifying(false);
     }
   };
@@ -91,6 +146,7 @@ export const CertificateVerification: React.FC = () => {
       setInputError('Please enter a Certificate ID to verify.');
       setVerificationState('idle');
       setRecord(null);
+      clearPdfBlobState();
       return;
     }
     setSearchParams({ id: trimmed });
@@ -102,6 +158,8 @@ export const CertificateVerification: React.FC = () => {
     setInputError(null);
     setFetchError(null);
     setDownloadError(null);
+    setPreviewError(null);
+    clearPdfBlobState();
     setVerificationState('idle');
     setRecord(null);
     setSearchParams({});
@@ -117,20 +175,28 @@ export const CertificateVerification: React.FC = () => {
       record.certificateUrl,
       record.certificateNumber,
       record.fileFormat,
-      record.cloudinaryResourceType
+      record.cloudinaryResourceType,
+      pdfBlob || undefined
     );
 
     setIsDownloading(false);
     if (!res.ok) {
       setDownloadError(
-        res.error || 'Could not download the certificate. Try opening it with View Certificate.'
+        res.error || 'Unable to fetch certificate file for download.'
       );
     }
   };
 
-  const isPdf =
-    record !== null &&
-    (record.cloudinaryResourceType === 'raw' || record.fileFormat.toLowerCase() === 'pdf');
+  const handleViewCertificate = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    if (!record) return;
+    if (isRecordPdf(record) && previewError && !pdfBlobUrl) {
+      e.preventDefault();
+      setDownloadError(previewError);
+    }
+  };
+
+  const isPdf = isRecordPdf(record);
+  const viewHref = isPdf && pdfBlobUrl ? pdfBlobUrl : record?.certificateUrl || '#';
 
   return (
     <div className="flex flex-col w-full min-h-screen">
@@ -334,9 +400,10 @@ export const CertificateVerification: React.FC = () => {
                 <div className="mt-6 pt-5 border-t border-outline-variant/30 flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
                   <a
                     id="btn-view-certificate"
-                    href={record.certificateUrl}
+                    href={viewHref}
                     target="_blank"
                     rel="noopener noreferrer"
+                    onClick={handleViewCertificate}
                     className="flex-1 py-3.5 px-5 rounded-xl bg-gradient-to-r from-primary-container via-primary to-primary-container text-black font-label-md text-xs sm:text-sm uppercase tracking-wider font-bold shadow-gold-glow hover:brightness-105 transition-all flex items-center justify-center gap-2"
                   >
                     <ExternalLink className="w-4 h-4 shrink-0" />
@@ -367,9 +434,9 @@ export const CertificateVerification: React.FC = () => {
                 {downloadError && (
                   <div
                     role="alert"
-                    className="mt-4 p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/35 text-rose-700 dark:text-rose-300 text-xs sm:text-sm flex items-center gap-2"
+                    className="mt-4 p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/35 text-rose-700 dark:text-rose-300 text-xs sm:text-sm flex items-start gap-2"
                   >
-                    <AlertCircle className="w-4 h-4 shrink-0" />
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                     <span>{downloadError}</span>
                   </div>
                 )}
@@ -406,28 +473,54 @@ export const CertificateVerification: React.FC = () => {
 
                   {previewError ? (
                     <div className="py-10 px-4 text-center flex flex-col items-center gap-3">
-                      <AlertCircle className="w-8 h-8 text-amber-500" />
-                      <p className="text-sm text-on-surface-variant max-w-md">
-                        Preview could not be rendered inline. Use the View Certificate or Download Certificate button above to access the file directly.
-                      </p>
+                      <AlertCircle className="w-9 h-9 text-rose-500 shrink-0" />
+                      <div className="space-y-1 max-w-lg">
+                        <p className="font-semibold text-sm text-on-surface">
+                          Certificate File Could Not Be Loaded
+                        </p>
+                        <p className="text-xs sm:text-sm text-on-surface-variant leading-relaxed">
+                          {previewError}
+                        </p>
+                      </div>
+                      {isPdf && (
+                        <button
+                          type="button"
+                          onClick={() => loadPdfForPreview(record)}
+                          className="mt-1 px-4 py-2 rounded-xl bg-surface-container-high border border-outline-variant/40 text-xs font-bold uppercase text-primary hover:border-primary"
+                        >
+                          Retry Loading PDF
+                        </button>
+                      )}
                     </div>
                   ) : isPdf ? (
-                    <div className="w-full h-[460px] sm:h-[600px] lg:h-[680px] rounded-2xl overflow-hidden border border-outline-variant/30 bg-white">
-                      <iframe
-                        title={`Certificate PDF for ${record.participantName} (${record.certificateNumber})`}
-                        src={record.certificateUrl}
-                        onLoad={() => setPreviewLoaded(true)}
-                        onError={() => setPreviewError(true)}
-                        className="w-full h-full border-0"
-                      />
-                    </div>
+                    pdfBlobUrl ? (
+                      <div className="flex flex-col gap-3">
+                        <div className="w-full h-[460px] sm:h-[600px] lg:h-[680px] rounded-2xl overflow-hidden border border-outline-variant/30 bg-white">
+                          <iframe
+                            title={`Certificate PDF for ${record.participantName} (${record.certificateNumber})`}
+                            src={pdfBlobUrl}
+                            className="w-full h-full border-0"
+                          />
+                        </div>
+                        <p className="text-xs text-on-surface-variant text-center sm:hidden">
+                          If your mobile browser does not display embedded PDFs inline, tap{' '}
+                          <strong className="text-on-surface">View Certificate</strong> or{' '}
+                          <strong className="text-on-surface">Download Certificate</strong> above.
+                        </p>
+                      </div>
+                    ) : null
                   ) : (
                     <div className="w-full flex items-center justify-center">
                       <img
                         src={record.certificateUrl}
                         alt={`Certificate for ${record.participantName} (${record.certificateNumber})`}
                         onLoad={() => setPreviewLoaded(true)}
-                        onError={() => setPreviewError(true)}
+                        onError={() => {
+                          setPreviewLoaded(true);
+                          setPreviewError(
+                            'Unable to load the certificate image from Cloudinary. Please try again or contact support.'
+                          );
+                        }}
                         className="w-auto max-w-full max-h-[680px] h-auto object-contain rounded-xl border border-outline-variant/30 shadow-md"
                       />
                     </div>

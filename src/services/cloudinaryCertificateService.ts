@@ -15,14 +15,25 @@ export interface CertificateFileValidation {
   error?: string;
 }
 
+export interface CertificateAccessCheckResult {
+  accessible: boolean;
+  status?: number;
+  cldError?: string;
+  reason?: string;
+}
+
 export interface CloudinaryCertificateUploadResult {
   secureUrl: string;
   publicId: string;
   resourceType: CertificateResourceType;
+  deliveryType: string;
+  accessMode: string;
   format: string;
   fileName: string;
   fileSize: number;
   deleteToken?: string;
+  isPubliclyAccessible: boolean;
+  accessError?: string;
 }
 
 export function getFileExtension(fileName: string): string {
@@ -52,7 +63,8 @@ export function validateCertificateFile(file: File): CertificateFileValidation {
   const isPdf = mime === 'application/pdf' || (!mime && ext === 'pdf') || ext === 'pdf';
   const isImage =
     ALLOWED_IMAGE_MIME_TYPES.has(mime) ||
-    ((!mime || mime === 'application/octet-stream') && (ext === 'jpg' || ext === 'jpeg' || ext === 'png'));
+    ((!mime || mime === 'application/octet-stream') &&
+      (ext === 'jpg' || ext === 'jpeg' || ext === 'png'));
 
   if (!ALLOWED_EXTENSIONS.has(ext) && !ALLOWED_IMAGE_MIME_TYPES.has(mime) && mime !== 'application/pdf') {
     return {
@@ -70,7 +82,8 @@ export function validateCertificateFile(file: File): CertificateFileValidation {
   }
 
   if (isImage) {
-    const normalizedFormat = ext && ALLOWED_EXTENSIONS.has(ext) ? ext : mime === 'image/png' ? 'png' : 'jpg';
+    const normalizedFormat =
+      ext && ALLOWED_EXTENSIONS.has(ext) ? ext : mime === 'image/png' ? 'png' : 'jpg';
     return {
       valid: true,
       resourceType: 'image',
@@ -82,6 +95,55 @@ export function validateCertificateFile(file: File): CertificateFileValidation {
     valid: false,
     error: 'Unsupported file format. Only JPG, JPEG, PNG, and PDF files are allowed.',
   };
+}
+
+function formatCloudinaryAccessFailure(status: number, cldError?: string, isPdf = false): string {
+  const errDetail = cldError ? ` (${cldError})` : '';
+  if (status === 401 || status === 403) {
+    if (isPdf) {
+      return `HTTP ${status}${errDetail}: Cloudinary blocked public delivery for this PDF. In Cloudinary Console (cloud "${CLOUDINARY_CLOUD_NAME}"), enable Settings -> Security -> "Allow delivery of PDF and ZIP files", and ensure the "${CLOUDINARY_UPLOAD_PRESET}" upload preset uses Public access mode.`;
+    }
+    return `HTTP ${status}${errDetail}: Cloudinary blocked public delivery for this asset. Ensure the "${CLOUDINARY_UPLOAD_PRESET}" upload preset uses Public access mode and Delivery type "Upload".`;
+  }
+  return `HTTP ${status}${errDetail}: Certificate file is currently unavailable from Cloudinary.`;
+}
+
+/**
+ * Checks whether a Cloudinary asset URL is publicly readable without authentication.
+ */
+export async function checkCertificateUrlAccess(
+  url: string,
+  isPdf = false
+): Promise<CertificateAccessCheckResult> {
+  const cleanUrl = (url || '').trim();
+  if (!cleanUrl) {
+    return { accessible: false, reason: 'Certificate URL is missing.' };
+  }
+
+  try {
+    const res = await fetch(cleanUrl, {
+      method: 'HEAD',
+      mode: 'cors',
+      cache: 'no-store',
+    });
+
+    if (res.ok) {
+      return { accessible: true, status: res.status };
+    }
+
+    const cldError = res.headers.get('x-cld-error') || undefined;
+    return {
+      accessible: false,
+      status: res.status,
+      cldError,
+      reason: formatCloudinaryAccessFailure(res.status, cldError, isPdf),
+    };
+  } catch (err: any) {
+    return {
+      accessible: false,
+      reason: err?.message || 'Network error while verifying certificate accessibility.',
+    };
+  }
 }
 
 export function uploadCertificateToCloudinary(
@@ -97,6 +159,7 @@ export function uploadCertificateToCloudinary(
 
     const resourceType = validation.resourceType;
     const fallbackFormat = validation.format;
+    const isPdf = fallbackFormat === 'pdf';
 
     const formData = new FormData();
     formData.append('file', file);
@@ -117,7 +180,7 @@ export function uploadCertificateToCloudinary(
       }
     };
 
-    xhr.onload = () => {
+    xhr.onload = async () => {
       if (xhr.status >= 200 && xhr.status < 300) {
         try {
           const res = JSON.parse(xhr.responseText);
@@ -126,14 +189,27 @@ export function uploadCertificateToCloudinary(
             return;
           }
 
+          const deliveryType = String(res.type || 'upload');
+          const accessMode = String(res.access_mode || 'public');
+          const accessCheck = await checkCertificateUrlAccess(res.secure_url, isPdf);
+
+          let accessError = accessCheck.accessible ? undefined : accessCheck.reason;
+          if (!accessError && (deliveryType !== 'upload' || accessMode === 'authenticated')) {
+            accessError = `Uploaded with deliveryType="${deliveryType}" and accessMode="${accessMode}". Public certificate delivery requires deliveryType="upload" and accessMode="public".`;
+          }
+
           resolve({
             secureUrl: res.secure_url,
             publicId: res.public_id,
             resourceType: (res.resource_type as CertificateResourceType) || resourceType,
+            deliveryType,
+            accessMode,
             format: String(res.format || fallbackFormat).toLowerCase(),
             fileName: file.name,
             fileSize: Number(res.bytes) || file.size,
             deleteToken: typeof res.delete_token === 'string' ? res.delete_token : undefined,
+            isPubliclyAccessible: accessCheck.accessible && !accessError,
+            accessError,
           });
         } catch {
           reject(new Error('Failed to parse Cloudinary upload response.'));
@@ -177,14 +253,71 @@ export async function deleteCloudinaryAssetByToken(deleteToken?: string): Promis
   }
 }
 
+export interface FetchCertificateBlobResult {
+  ok: boolean;
+  blob?: Blob;
+  blobUrl?: string;
+  status?: number;
+  cldError?: string;
+  error?: string;
+}
+
+/**
+ * Fetches a certificate file as a verified Blob and returns a same-origin blob: URL
+ * so PDF previewing and file downloading behave reliably and never display a silent 401 frame.
+ */
+export async function fetchCertificateBlob(
+  certificateUrl: string,
+  isPdf = false
+): Promise<FetchCertificateBlobResult> {
+  const cleanUrl = (certificateUrl || '').trim();
+  if (!cleanUrl) {
+    return { ok: false, error: 'Certificate file URL is missing.' };
+  }
+
+  try {
+    const response = await fetch(cleanUrl, { mode: 'cors' });
+    if (!response.ok) {
+      const cldError = response.headers.get('x-cld-error') || undefined;
+      return {
+        ok: false,
+        status: response.status,
+        cldError,
+        error: formatCloudinaryAccessFailure(response.status, cldError, isPdf),
+      };
+    }
+
+    const rawBlob = await response.blob();
+    const typedBlob = isPdf
+      ? new Blob([rawBlob], { type: 'application/pdf' })
+      : rawBlob;
+    const blobUrl = URL.createObjectURL(typedBlob);
+
+    return {
+      ok: true,
+      blob: typedBlob,
+      blobUrl,
+      status: response.status,
+    };
+  } catch (err: any) {
+    return {
+      ok: false,
+      error:
+        err?.message ||
+        'Network or CORS error while fetching the certificate file from Cloudinary.',
+    };
+  }
+}
+
 export async function downloadCertificateFromUrl(
   certificateUrl: string,
   certificateNumber: string,
   fileFormat?: string,
-  resourceType?: CertificateResourceType
+  resourceType?: CertificateResourceType,
+  preloadedBlob?: Blob
 ): Promise<{ ok: boolean; error?: string }> {
   const cleanUrl = (certificateUrl || '').trim();
-  if (!cleanUrl) {
+  if (!cleanUrl && !preloadedBlob) {
     return { ok: false, error: 'Certificate file URL is missing.' };
   }
 
@@ -194,19 +327,15 @@ export async function downloadCertificateFromUrl(
     extFromFormat ||
     (ALLOWED_EXTENSIONS.has(extFromUrl) ? extFromUrl : resourceType === 'raw' ? 'pdf' : 'jpg');
 
+  const isPdf = finalExt === 'pdf' || resourceType === 'raw';
+
   const safeBaseName = (certificateNumber || 'Certificate')
     .trim()
     .replace(/[^a-zA-Z0-9_-]/g, '_');
   const downloadFileName = `${safeBaseName}_Certificate.${finalExt}`;
 
-  try {
-    const response = await fetch(cleanUrl, { mode: 'cors' });
-    if (!response.ok) {
-      throw new Error(`Unable to fetch certificate file (HTTP ${response.status}).`);
-    }
-
-    const blob = await response.blob();
-    const objectUrl = URL.createObjectURL(blob);
+  if (preloadedBlob) {
+    const objectUrl = URL.createObjectURL(preloadedBlob);
     const link = document.createElement('a');
     link.href = objectUrl;
     link.download = downloadFileName;
@@ -215,20 +344,38 @@ export async function downloadCertificateFromUrl(
     document.body.removeChild(link);
     window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
     return { ok: true };
-  } catch (err: any) {
-    // Fallback for Cloudinary image resources using fl_attachment
-    if (cleanUrl.includes('/res.cloudinary.com/') && cleanUrl.includes('/image/upload/')) {
-      const attachmentUrl = cleanUrl.replace('/image/upload/', '/image/upload/fl_attachment/');
-      const opened = window.open(attachmentUrl, '_blank', 'noopener,noreferrer');
-      if (opened) {
-        return { ok: true };
-      }
-    }
-    return {
-      ok: false,
-      error:
-        err?.message ||
-        'Could not download the certificate directly. Please try opening it via View Certificate.',
-    };
   }
+
+  const fetched = await fetchCertificateBlob(cleanUrl, isPdf);
+  if (fetched.ok && fetched.blobUrl) {
+    const link = document.createElement('a');
+    link.href = fetched.blobUrl;
+    link.download = downloadFileName;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    window.setTimeout(() => URL.revokeObjectURL(fetched.blobUrl!), 1500);
+    return { ok: true };
+  }
+
+  // Only attempt fl_attachment fallback if it's a Cloudinary image asset and not a 401/403 access failure
+  if (
+    fetched.status !== 401 &&
+    fetched.status !== 403 &&
+    cleanUrl.includes('/res.cloudinary.com/') &&
+    cleanUrl.includes('/image/upload/')
+  ) {
+    const attachmentUrl = cleanUrl.replace('/image/upload/', '/image/upload/fl_attachment/');
+    const opened = window.open(attachmentUrl, '_blank', 'noopener,noreferrer');
+    if (opened) {
+      return { ok: true };
+    }
+  }
+
+  return {
+    ok: false,
+    error:
+      fetched.error ||
+      'Unable to fetch certificate file for download.',
+  };
 }

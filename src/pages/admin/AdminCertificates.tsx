@@ -8,6 +8,7 @@ import {
   validateCertificateFile,
   deleteCloudinaryAssetByToken,
   downloadCertificateFromUrl,
+  fetchCertificateBlob,
 } from '../../services/cloudinaryCertificateService';
 import {
   CertificateRecord,
@@ -40,6 +41,8 @@ interface UploadedFileState {
   certificateUrl: string;
   cloudinaryPublicId: string;
   cloudinaryResourceType: CertificateResourceType;
+  deliveryType?: string;
+  accessMode?: string;
   fileFormat: string;
   fileName: string;
   fileSize: number;
@@ -83,8 +86,12 @@ export const AdminCertificates: React.FC = () => {
 
   // View & Delete modals
   const [viewRecord, setViewRecord] = useState<CertificateRecord | null>(null);
+  const [viewPdfBlobUrl, setViewPdfBlobUrl] = useState<string | null>(null);
+  const [viewPdfLoading, setViewPdfLoading] = useState(false);
+  const [viewPdfError, setViewPdfError] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<CertificateRecord | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [uploadAccessWarning, setUploadAccessWarning] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const formCardRef = useRef<HTMLDivElement>(null);
@@ -103,6 +110,50 @@ export const AdminCertificates: React.FC = () => {
       }
     };
   }, [localPreviewUrl]);
+
+  useEffect(() => {
+    if (!viewRecord) {
+      if (viewPdfBlobUrl) {
+        URL.revokeObjectURL(viewPdfBlobUrl);
+        setViewPdfBlobUrl(null);
+      }
+      setViewPdfLoading(false);
+      setViewPdfError(null);
+      return;
+    }
+
+    const pdf =
+      viewRecord.cloudinaryResourceType === 'raw' ||
+      viewRecord.fileFormat.toLowerCase() === 'pdf';
+    if (!pdf) {
+      setViewPdfLoading(false);
+      setViewPdfError(null);
+      return;
+    }
+
+    let cancelled = false;
+    setViewPdfLoading(true);
+    setViewPdfError(null);
+
+    fetchCertificateBlob(viewRecord.certificateUrl, true).then((res) => {
+      if (cancelled) {
+        if (res.blobUrl) URL.revokeObjectURL(res.blobUrl);
+        return;
+      }
+      setViewPdfLoading(false);
+      if (res.ok && res.blobUrl) {
+        setViewPdfBlobUrl(res.blobUrl);
+      } else {
+        setViewPdfError(
+          res.error || 'Unable to fetch certificate PDF from Cloudinary.'
+        );
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [viewRecord]);
 
   const fetchRecords = async () => {
     setLoadingList(true);
@@ -138,6 +189,7 @@ export const AdminCertificates: React.FC = () => {
     setIsUploading(false);
     setUploadProgress(0);
     setUploadError(null);
+    setUploadAccessWarning(null);
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
     }
@@ -162,6 +214,8 @@ export const AdminCertificates: React.FC = () => {
       certificateUrl: record.certificateUrl,
       cloudinaryPublicId: record.cloudinaryPublicId,
       cloudinaryResourceType: record.cloudinaryResourceType,
+      deliveryType: record.deliveryType,
+      accessMode: record.accessMode,
       fileFormat: record.fileFormat,
       fileName: record.fileName || `${record.certificateNumber}.${record.fileFormat}`,
       fileSize: record.fileSize || 0,
@@ -221,11 +275,18 @@ export const AdminCertificates: React.FC = () => {
         certificateUrl: result.secureUrl,
         cloudinaryPublicId: result.publicId,
         cloudinaryResourceType: result.resourceType,
+        deliveryType: result.deliveryType,
+        accessMode: result.accessMode,
         fileFormat: result.format,
         fileName: result.fileName,
         fileSize: result.fileSize,
         cloudinaryDeleteToken: result.deleteToken,
       });
+      if (!result.isPubliclyAccessible && result.accessError) {
+        setUploadAccessWarning(result.accessError);
+      } else {
+        setUploadAccessWarning(null);
+      }
       setUploadProgress(100);
     } catch (err: any) {
       setUploadError(err?.message || 'Cloudinary upload failed. Please try again.');
@@ -306,6 +367,8 @@ export const AdminCertificates: React.FC = () => {
         certificateUrl: uploadedFile.certificateUrl,
         cloudinaryPublicId: uploadedFile.cloudinaryPublicId,
         cloudinaryResourceType: uploadedFile.cloudinaryResourceType,
+        deliveryType: uploadedFile.deliveryType,
+        accessMode: uploadedFile.accessMode,
         fileFormat: uploadedFile.fileFormat,
         fileName: uploadedFile.fileName,
         fileSize: uploadedFile.fileSize,
@@ -628,6 +691,14 @@ export const AdminCertificates: React.FC = () => {
                         <span>{uploadError}</span>
                       </div>
                     )}
+
+                    {/* Cloudinary Public Delivery Warning */}
+                    {uploadAccessWarning && !uploadError && (
+                      <div className="mt-3 p-3 rounded-xl bg-amber-500/10 border border-amber-500/40 text-amber-800 dark:text-amber-200 text-xs flex items-start gap-2">
+                        <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+                        <span>{uploadAccessWarning}</span>
+                      </div>
+                    )}
                   </div>
 
                   {/* Preview of Selected / Uploaded Certificate Before Saving */}
@@ -856,7 +927,7 @@ export const AdminCertificates: React.FC = () => {
 
               <div className="flex items-center gap-2 flex-wrap">
                 <a
-                  href={viewRecord.certificateUrl}
+                  href={viewPdfBlobUrl || viewRecord.certificateUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="px-3.5 py-2 rounded-xl bg-surface-container-high border border-outline-variant/40 text-xs font-bold uppercase text-on-surface hover:text-primary inline-flex items-center gap-1.5"
@@ -866,14 +937,19 @@ export const AdminCertificates: React.FC = () => {
                 </a>
                 <button
                   type="button"
-                  onClick={() =>
-                    downloadCertificateFromUrl(
+                  onClick={async () => {
+                    const res = await downloadCertificateFromUrl(
                       viewRecord.certificateUrl,
                       viewRecord.certificateNumber,
                       viewRecord.fileFormat,
                       viewRecord.cloudinaryResourceType
-                    )
-                  }
+                    );
+                    if (!res.ok) {
+                      setViewPdfError(
+                        res.error || 'Unable to download certificate file from Cloudinary.'
+                      );
+                    }
+                  }}
                   className="px-3.5 py-2 rounded-xl bg-primary-container text-on-primary-container text-xs font-bold uppercase hover:bg-primary inline-flex items-center gap-1.5"
                 >
                   <Download className="w-3.5 h-3.5" />
@@ -907,13 +983,36 @@ export const AdminCertificates: React.FC = () => {
               </div>
 
               {isPdfRecord(viewRecord) ? (
-                <div className="w-full h-[440px] sm:h-[540px] rounded-2xl overflow-hidden border border-outline-variant/30 bg-surface-container">
-                  <iframe
-                    title={`Certificate ${viewRecord.certificateNumber}`}
-                    src={viewRecord.certificateUrl}
-                    className="w-full h-full border-0"
-                  />
-                </div>
+                viewPdfLoading ? (
+                  <div className="w-full h-[360px] rounded-2xl border border-outline-variant/30 bg-surface-container flex flex-col items-center justify-center gap-2 text-on-surface-variant">
+                    <Loader2 className="w-6 h-6 animate-spin text-primary" />
+                    <span className="text-xs">Checking Cloudinary PDF accessibility...</span>
+                  </div>
+                ) : viewPdfError ? (
+                  <div className="w-full p-6 rounded-2xl border border-rose-500/40 bg-rose-500/10 text-rose-700 dark:text-rose-200 flex flex-col items-center text-center gap-3">
+                    <AlertCircle className="w-8 h-8 text-rose-500" />
+                    <p className="text-xs sm:text-sm max-w-xl leading-relaxed">{viewPdfError}</p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const rec = viewRecord;
+                        setViewRecord(null);
+                        handleOpenEditForm(rec);
+                      }}
+                      className="px-4 py-2 rounded-xl bg-primary-container text-on-primary-container text-xs font-bold uppercase hover:bg-primary"
+                    >
+                      Replace / Re-upload File
+                    </button>
+                  </div>
+                ) : viewPdfBlobUrl ? (
+                  <div className="w-full h-[440px] sm:h-[540px] rounded-2xl overflow-hidden border border-outline-variant/30 bg-white">
+                    <iframe
+                      title={`Certificate ${viewRecord.certificateNumber}`}
+                      src={viewPdfBlobUrl}
+                      className="w-full h-full border-0"
+                    />
+                  </div>
+                ) : null
               ) : (
                 <div className="w-full rounded-2xl overflow-hidden border border-outline-variant/30 bg-surface-container flex items-center justify-center p-2">
                   <img

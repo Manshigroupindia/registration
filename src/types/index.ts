@@ -59,6 +59,8 @@ export interface CertificateRecord {
   certificateUrl: string; // Cloudinary secure_url
   cloudinaryPublicId: string; // Cloudinary public_id
   cloudinaryResourceType: CertificateResourceType; // 'image' for JPG/JPEG/PNG, 'raw' for PDF
+  deliveryType?: string; // Cloudinary delivery type (e.g. 'upload')
+  accessMode?: string; // Cloudinary access mode (e.g. 'public', 'authenticated')
   fileFormat: string; // e.g. 'jpg', 'jpeg', 'png', 'pdf'
   fileName?: string;
   fileSize?: number;

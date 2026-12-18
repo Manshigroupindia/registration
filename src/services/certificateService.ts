@@ -50,6 +50,8 @@ function normalizeRecord(raw: Record<string, any>, fallbackDocId?: string): Cert
     certificateUrl,
     cloudinaryPublicId: String(raw.cloudinaryPublicId || ''),
     cloudinaryResourceType: resourceType,
+    deliveryType: raw.deliveryType ? String(raw.deliveryType) : 'upload',
+    accessMode: raw.accessMode ? String(raw.accessMode) : undefined,
     fileFormat,
     fileName: raw.fileName ? String(raw.fileName) : undefined,
     fileSize: typeof raw.fileSize === 'number' ? raw.fileSize : undefined,
@@ -83,6 +85,8 @@ export interface SaveCertificatePayload {
   certificateUrl: string;
   cloudinaryPublicId: string;
   cloudinaryResourceType: CertificateResourceType;
+  deliveryType?: string;
+  accessMode?: string;
   fileFormat: string;
   fileName?: string;
   fileSize?: number;
@@ -149,6 +153,8 @@ export const certificateService = {
       certificateUrl: payload.certificateUrl,
       cloudinaryPublicId: payload.cloudinaryPublicId,
       cloudinaryResourceType: payload.cloudinaryResourceType,
+      deliveryType: payload.deliveryType || 'upload',
+      ...(payload.accessMode ? { accessMode: payload.accessMode } : {}),
       fileFormat: payload.fileFormat.toLowerCase(),
       fileName: payload.fileName,
       fileSize: payload.fileSize,
@@ -215,6 +221,8 @@ export const certificateService = {
       certificateUrl: payload.certificateUrl,
       cloudinaryPublicId: payload.cloudinaryPublicId,
       cloudinaryResourceType: payload.cloudinaryResourceType,
+      deliveryType: payload.deliveryType || 'upload',
+      ...(payload.accessMode ? { accessMode: payload.accessMode } : {}),
       fileFormat: payload.fileFormat.toLowerCase(),
       fileName: payload.fileName,
       fileSize: payload.fileSize,
