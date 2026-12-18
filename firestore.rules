@@ -17,10 +17,11 @@ service cloud.firestore {
     }
 
     // Certificates collection
-    // Public can read certificates for verification
-    // Only authenticated admins can create, update, or revoke
+    // Public users can only read individual certificate records for verification
+    // Only authenticated admins can list, create, update, or delete certificates
     match /certificates/{certificateId} {
-      allow read: if true;
+      allow get: if true;
+      allow list: if isAdmin();
       allow write: if isAdmin();
     }
 

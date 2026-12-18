@@ -8,7 +8,6 @@ import {
   Menu, 
   X, 
   Info, 
-  Award, 
   Image, 
   Phone, 
   HelpCircle,
@@ -55,7 +54,7 @@ export const MobileBottomNav: React.FC = () => {
   const isVerifyActive = location.pathname.startsWith('/verify-certificate');
   
   // Routes contained inside the "More" bottom sheet
-  const moreRoutes = ['/about', '/verify-award', '/gallery', '/contact', '/faq', '/privacy-policy', '/terms'];
+  const moreRoutes = ['/about', '/gallery', '/contact', '/faq', '/privacy-policy', '/terms'];
   const isMoreRouteActive = moreRoutes.some((route) => location.pathname.startsWith(route));
   const isMoreActive = moreOpen || isMoreRouteActive;
 
@@ -65,12 +64,6 @@ export const MobileBottomNav: React.FC = () => {
       path: '/about',
       description: 'Vision, organizers & royal heritage',
       icon: Info,
-    },
-    {
-      label: 'Award Verification',
-      path: '/verify-award',
-      description: 'Official candidate accolades portal',
-      icon: Award,
     },
     {
       label: 'Runway Gallery',

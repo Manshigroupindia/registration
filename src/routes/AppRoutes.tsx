@@ -10,7 +10,6 @@ import { AboutUs } from '../pages/AboutUs';
 import { EventActivities } from '../pages/EventActivities';
 import { Registration } from '../pages/Registration';
 import { CertificateVerification } from '../pages/CertificateVerification';
-import { AwardVerification } from '../pages/AwardVerification';
 import { Gallery } from '../pages/Gallery';
 import { FAQ } from '../pages/FAQ';
 import { ContactUs } from '../pages/ContactUs';
@@ -43,7 +42,6 @@ export const AppRoutes: React.FC = () => {
           <Route path="/event" element={<EventActivities />} />
           <Route path="/register" element={<Registration />} />
           <Route path="/verify-certificate" element={<CertificateVerification />} />
-          <Route path="/verify-award" element={<AwardVerification />} />
           <Route path="/gallery" element={<Gallery />} />
           <Route path="/faq" element={<FAQ />} />
           <Route path="/contact" element={<ContactUs />} />

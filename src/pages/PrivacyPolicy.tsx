@@ -56,7 +56,7 @@ export const PrivacyPolicy: React.FC = () => {
         <div className="flex flex-col gap-2">
           <h2 className="font-title-lg text-title-lg text-on-surface font-bold">3. Public Ledger & Credential Verification</h2>
           <p>
-            Public certificate and award verification registries display solely the recipient’s name, conferred pageant title, event date, unique certificate/award serial, and verification status. Personal private credentials—such as mobile phone numbers, residential addresses, and date of birth—are never exposed in public lookup ledger responses.
+            Public certificate verification registries display solely the participant’s name, event name, event date, unique certificate ID, and verification status. Personal private credentials—such as mobile phone numbers, residential addresses, and date of birth—are never exposed in public lookup ledger responses.
           </p>
         </div>
 

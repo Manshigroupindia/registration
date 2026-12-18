@@ -1,57 +1,21 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { BRAND_ASSETS } from '../../assets/constants';
 import { useTheme } from '../../context/ThemeContext';
 import { 
   Sun, 
   Moon, 
-  ChevronDown, 
-  Award, 
-  ShieldCheck, 
   ArrowRight
 } from 'lucide-react';
 
 export const Navbar: React.FC = () => {
-  const [verifyDropdownOpen, setVerifyDropdownOpen] = useState(false);
   const { theme, toggleTheme } = useTheme();
   const location = useLocation();
-  const dropdownRef = useRef<HTMLDivElement>(null);
-
-  // Close dropdown on route changes
-  useEffect(() => {
-    setVerifyDropdownOpen(false);
-  }, [location.pathname]);
-
-  // Close dropdown on outside click
-  useEffect(() => {
-    const handleOutsideClick = (e: MouseEvent) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
-        setVerifyDropdownOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', handleOutsideClick);
-    return () => document.removeEventListener('mousedown', handleOutsideClick);
-  }, []);
-
-  // Handle escape key
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setVerifyDropdownOpen(false);
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
 
   const isActive = (path: string) => {
     if (path === '/') return location.pathname === '/';
     return location.pathname.startsWith(path);
   };
-
-  const isVerifyActive =
-    location.pathname.startsWith('/verify-certificate') ||
-    location.pathname.startsWith('/verify-award');
 
   return (
     <header className="fixed top-0 inset-x-0 w-full z-50 transition-colors duration-200 bg-[var(--navbar-bg)] backdrop-blur-xl border-b border-[var(--navbar-border)] shadow-[0_2px_18px_rgba(0,0,0,0.15)] box-border">
@@ -136,56 +100,17 @@ export const Navbar: React.FC = () => {
             Registration
           </Link>
 
-          {/* Verification Dropdown for Clean Horizontal Balance */}
-          <div className="relative" ref={dropdownRef}>
-            <button
-              onClick={() => setVerifyDropdownOpen((prev) => !prev)}
-              onMouseEnter={() => setVerifyDropdownOpen(true)}
-              className={`flex items-center gap-1 text-[11px] 2xl:text-xs font-semibold uppercase tracking-wider px-2.5 2xl:px-3 py-1.5 rounded-full transition-all duration-200 whitespace-nowrap ${
-                isVerifyActive
-                  ? 'bg-primary-container text-black font-bold shadow-sm'
-                  : 'text-on-surface-variant hover:text-primary hover:bg-surface-container/60'
-              }`}
-              aria-expanded={verifyDropdownOpen}
-              aria-haspopup="true"
-            >
-              <span>Verifications</span>
-              <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${verifyDropdownOpen ? 'rotate-180' : ''}`} />
-            </button>
-
-            {verifyDropdownOpen && (
-              <div 
-                className="absolute top-full left-0 mt-1.5 w-60 rounded-xl bg-surface-container border border-outline-variant/60 shadow-xl py-2 z-50 animate-in fade-in slide-in-from-top-2 duration-150"
-                onMouseLeave={() => setVerifyDropdownOpen(false)}
-              >
-                <Link
-                  to="/verify-certificate"
-                  onClick={() => setVerifyDropdownOpen(false)}
-                  className={`flex items-center gap-2.5 px-4 py-2.5 text-xs font-medium tracking-wide transition-colors ${
-                    isActive('/verify-certificate')
-                      ? 'text-primary font-bold bg-surface-container-high'
-                      : 'text-on-surface hover:text-primary hover:bg-surface-container-high'
-                  }`}
-                >
-                  <ShieldCheck className="w-4 h-4 text-primary shrink-0" />
-                  <span>Certificate Verification</span>
-                </Link>
-
-                <Link
-                  to="/verify-award"
-                  onClick={() => setVerifyDropdownOpen(false)}
-                  className={`flex items-center gap-2.5 px-4 py-2.5 text-xs font-medium tracking-wide transition-colors ${
-                    isActive('/verify-award')
-                      ? 'text-primary font-bold bg-surface-container-high'
-                      : 'text-on-surface hover:text-primary hover:bg-surface-container-high'
-                  }`}
-                >
-                  <Award className="w-4 h-4 text-primary shrink-0" />
-                  <span>Award Verification</span>
-                </Link>
-              </div>
-            )}
-          </div>
+          {/* Certificate Verification */}
+          <Link
+            to="/verify-certificate"
+            className={`text-[11px] 2xl:text-xs font-semibold uppercase tracking-wider px-2.5 2xl:px-3 py-1.5 rounded-full transition-all duration-200 whitespace-nowrap ${
+              isActive('/verify-certificate')
+                ? 'bg-primary-container text-black font-bold shadow-sm'
+                : 'text-on-surface-variant hover:text-primary hover:bg-surface-container/60'
+            }`}
+          >
+            Certificate Verification
+          </Link>
 
           {/* Gallery */}
           <Link

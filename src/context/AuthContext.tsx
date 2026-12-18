@@ -1,6 +1,8 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
+import { onAuthStateChanged } from 'firebase/auth';
 import { AdminUser } from '../types';
 import { authService, AuthState } from '../services/authService';
+import { auth, isFirebaseConfigured } from '../services/firebase';
 
 interface AuthContextType extends AuthState {
   login: (email: string, pass: string) => Promise<{ success: boolean; error?: string }>;
@@ -9,8 +11,40 @@ interface AuthContextType extends AuthState {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+const ADMIN_STORAGE_KEY = 'icg_admin_session';
+
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [state, setState] = useState<AuthState>(authService.getInitialState());
+  const [state, setState] = useState<AuthState>(() => {
+    if (isFirebaseConfigured() && auth) {
+      return { isAuthenticated: false, user: null, loading: true };
+    }
+    return authService.getInitialState();
+  });
+
+  useEffect(() => {
+    if (!isFirebaseConfigured() || !auth) return;
+
+    const unsubscribe = onAuthStateChanged(auth, (fbUser) => {
+      if (fbUser) {
+        const adminUser: AdminUser = {
+          email: fbUser.email || '',
+          name: fbUser.displayName || 'Administrator',
+          role: 'superadmin',
+        };
+        try {
+          localStorage.setItem(ADMIN_STORAGE_KEY, JSON.stringify(adminUser));
+        } catch {}
+        setState({ isAuthenticated: true, user: adminUser, loading: false });
+      } else {
+        try {
+          localStorage.removeItem(ADMIN_STORAGE_KEY);
+        } catch {}
+        setState({ isAuthenticated: false, user: null, loading: false });
+      }
+    });
+
+    return () => unsubscribe();
+  }, []);
 
   const login = async (email: string, pass: string) => {
     setState((prev) => ({ ...prev, loading: true }));

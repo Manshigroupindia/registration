@@ -128,28 +128,15 @@ const ROUTES_CONFIG = [
   },
   {
     route: '/verify-certificate',
-    title: 'Verify Certificate | Iconic Creation Of God Official Ledger',
-    description: 'Authenticate official candidate, seminar, and participation certificates issued by Iconic Creation Of God & Janta Live News on the live digital ledger.',
+    title: 'Certificate Verification | Iconic Creation Of God',
+    description: 'Verify official event certificates issued by Iconic Creation Of God using your Certificate ID.',
     schema: {
       '@context': 'https://schema.org',
       '@type': 'WebPage',
       '@id': `${BASE_URL}/verify-certificate#webpage`,
       url: `${BASE_URL}/verify-certificate`,
-      name: 'Official Certificate Verification Ledger | Iconic Creation Of God',
-      description: 'Authenticate official candidate, seminar, and participation certificates issued by Iconic Creation Of God & Janta Live News on the live digital ledger.',
-    },
-  },
-  {
-    route: '/verify-award',
-    title: 'Verify Award & Trophy | Iconic Creation Of God Honors Registry',
-    description: 'Verify official awards, trophies, and felicitations conferred at Iconic Creation Of God with authentic citation records and celebrity endorsements.',
-    schema: {
-      '@context': 'https://schema.org',
-      '@type': 'WebPage',
-      '@id': `${BASE_URL}/verify-award#webpage`,
-      url: `${BASE_URL}/verify-award`,
-      name: 'Official Award & Trophy Verification Ledger | Iconic Creation Of God',
-      description: 'Verify official awards, trophies, and felicitations conferred at Iconic Creation Of God with authentic citation records and celebrity endorsements.',
+      name: 'Certificate Verification | Iconic Creation Of God',
+      description: 'Verify official event certificates issued by Iconic Creation Of God using your Certificate ID.',
     },
   },
   {

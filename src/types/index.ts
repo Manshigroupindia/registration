@@ -42,24 +42,26 @@ export interface Registration {
 
 export type VerificationStatus = 'verified' | 'unverified' | 'revoked' | 'under_review';
 
+export const CERTIFICATE_FIXED_EVENT_DATE = '21 December 2026';
+export const CERTIFICATE_FIXED_VENUE = 'City Palace Banquet, New Delhi';
+
+export type CertificateResourceType = 'image' | 'raw';
+
 export interface CertificateRecord {
-  id: string; // e.g. ICG-2026-CERT-0849
-  recipientName: string;
-  title: string; // e.g. "Runners-Up — Mr Iconic Category"
-  category: string; // e.g. "Mr Iconic", "Makeup Masterclass Distinction"
-  eventName: string; // "Iconic Creation Of God 2026"
-  eventDate: string; // "21 December 2026"
-  issueDate: string; // "22 December 2026"
-  organizers: string; // "Deven Jha & Ritu Jha"
-  presenters: string; // "Janta Live News & Deven Jha Productions"
-  status: VerificationStatus;
-  recipientPhotoUrl?: string;
-  verificationCount: number;
-  pdfUrl?: string;
-  qrCodeUrl?: string;
-  hashSeal?: string;
-  revocationReason?: string;
+  id: string; // Normalized Firestore document ID derived from certificateNumber
+  certificateNumber: string; // Unique Certificate ID entered by admin
+  participantName: string; // Participant full name
+  eventDate: string; // Fixed: "21 December 2026"
+  venue: string; // Fixed: "City Palace Banquet, New Delhi"
+  certificateUrl: string; // Cloudinary secure_url
+  cloudinaryPublicId: string; // Cloudinary public_id
+  cloudinaryResourceType: CertificateResourceType; // 'image' for JPG/JPEG/PNG, 'raw' for PDF
+  fileFormat: string; // e.g. 'jpg', 'jpeg', 'png', 'pdf'
+  fileName?: string;
+  fileSize?: number;
+  cloudinaryDeleteToken?: string;
   createdAt: string;
+  updatedAt?: string;
 }
 
 export interface AwardRecord {
