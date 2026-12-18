@@ -3,26 +3,71 @@ import { settingsService } from '../../services/settingsService';
 import { SiteSettings } from '../../types';
 import { AdminNavbar } from '../../components/layout/AdminNavbar';
 import { AdminSidebar } from '../../components/layout/AdminSidebar';
-import { Sliders, Save, CheckCircle2, Globe, Share2, Users, Calendar, MapPin, Sparkles, Phone } from 'lucide-react';
+import { Sliders, Save, CheckCircle2, AlertCircle, Globe, Share2, Users, Calendar, MapPin, Sparkles, Phone } from 'lucide-react';
 
 export const AdminSettings: React.FC = () => {
   const [settings, setSettings] = useState<SiteSettings | null>(null);
   const [saving, setSaving] = useState(false);
   const [success, setSuccess] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadSettings = async () => {
+    setError(null);
+    try {
+      const s = await settingsService.getSettings();
+      setSettings(s);
+    } catch (err: any) {
+      setError(err?.message || 'Failed to load website settings from Firestore.');
+    }
+  };
 
   useEffect(() => {
-    settingsService.getSettings().then((s) => setSettings(s));
+    loadSettings();
   }, []);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!settings) return;
     setSaving(true);
-    await settingsService.updateSettings(settings);
-    setSaving(false);
-    setSuccess(true);
-    setTimeout(() => setSuccess(false), 3000);
+    setError(null);
+    setSuccess(false);
+    try {
+      const updated = await settingsService.updateSettings(settings);
+      setSettings(updated);
+      setSuccess(true);
+      setTimeout(() => setSuccess(false), 3000);
+    } catch (err: any) {
+      setError(err?.message || 'Failed to save website settings to Firestore.');
+    } finally {
+      setSaving(false);
+    }
   };
+
+  if (error && !settings) {
+    return (
+      <div className="flex min-h-screen bg-surface">
+        <AdminSidebar />
+        <div className="flex-1 flex flex-col min-w-0">
+          <AdminNavbar title="System & Website Settings Configuration" />
+          <main className="p-space-lg lg:p-space-xl max-w-5xl">
+            <div className="p-4 rounded-2xl bg-rose-500/10 border border-rose-500/40 text-rose-700 dark:text-rose-300 text-sm flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <AlertCircle className="w-5 h-5 shrink-0" />
+                <span>{error}</span>
+              </div>
+              <button
+                type="button"
+                onClick={loadSettings}
+                className="px-4 py-1.5 rounded-lg bg-surface-container border border-outline-variant/40 text-xs font-bold uppercase text-primary"
+              >
+                Retry
+              </button>
+            </div>
+          </main>
+        </div>
+      </div>
+    );
+  }
 
   if (!settings) {
     return (
@@ -40,10 +85,17 @@ export const AdminSettings: React.FC = () => {
         <AdminNavbar title="System & Website Settings Configuration" />
 
         <main className="p-space-lg lg:p-space-xl flex flex-col gap-space-lg max-w-5xl">
+          {error && (
+            <div className="p-space-md rounded-2xl bg-rose-500/10 border border-rose-500/40 text-rose-700 dark:text-rose-300 text-sm flex items-center gap-2">
+              <AlertCircle className="w-5 h-5 shrink-0" />
+              <span>{error}</span>
+            </div>
+          )}
+
           {success && (
             <div className="p-space-md rounded-2xl bg-primary-container text-on-primary-container font-label-md text-sm font-bold flex items-center gap-2 shadow-gold-glow animate-in fade-in">
               <CheckCircle2 className="w-5 h-5" />
-              <span>Settings successfully persisted to repository!</span>
+              <span>Settings successfully persisted to Firestore!</span>
             </div>
           )}
 

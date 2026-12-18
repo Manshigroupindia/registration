@@ -1,24 +1,63 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    
-    // Helper function to verify admin authentication
+
+    // Public signup is disabled; only accounts manually provisioned in Firebase Auth exist.
     function isAdmin() {
       return request.auth != null;
     }
 
+    function isNonEmptyString(val, maxLen) {
+      return val is string && val.size() > 0 && val.size() <= maxLen;
+    }
+
     // Registrations collection
-    // Public can create their own registration with valid fields
-    // Only authenticated admins can read, update, or delete
+    // Public visitors may submit new registrations only with status == 'pending'.
+    // Private candidate dossiers can only be read, updated, or deleted by authenticated admins.
     match /registrations/{registrationId} {
-      allow create: if request.resource.data.keys().hasAll(['fullName', 'email', 'phone', 'category', 'status'])
-                    && request.resource.data.status == 'pending';
+      allow create: if request.resource.data.keys().hasAll([
+                        'id', 'fullName', 'email', 'phone', 'category', 'status', 'termsAccepted', 'createdAt'
+                      ])
+                    && request.resource.data.id == registrationId
+                    && request.resource.data.status == 'pending'
+                    && request.resource.data.termsAccepted == true
+                    && isNonEmptyString(request.resource.data.fullName, 150)
+                    && isNonEmptyString(request.resource.data.email, 150)
+                    && request.resource.data.phone is string
+                    && request.resource.data.phone.matches('^[6-9][0-9]{9}$')
+                    && isNonEmptyString(request.resource.data.category, 120);
+      allow read, update, delete: if isAdmin();
+    }
+
+    // Non-PII hashed duplicate-prevention index for registration email & mobile
+    match /registrations_index/{indexId} {
+      allow get: if true;
+      allow list: if false;
+      allow create: if request.resource.data.keys().hasOnly(['type', 'createdAt'])
+                    && request.resource.data.type in ['email', 'phone'];
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+
+    // Enquiries collection
+    // Public visitors may submit new enquiries only with status == 'pending'.
+    // Private enquiries can only be read, updated, or deleted by authenticated admins.
+    match /enquiries/{enquiryId} {
+      allow create: if request.resource.data.keys().hasAll([
+                        'id', 'fullName', 'email', 'phone', 'subject', 'enquiryType', 'message', 'status', 'createdAt'
+                      ])
+                    && request.resource.data.id == enquiryId
+                    && request.resource.data.status == 'pending'
+                    && isNonEmptyString(request.resource.data.fullName, 150)
+                    && isNonEmptyString(request.resource.data.email, 150)
+                    && isNonEmptyString(request.resource.data.subject, 250)
+                    && isNonEmptyString(request.resource.data.message, 5000);
       allow read, update, delete: if isAdmin();
     }
 
     // Certificates collection
-    // Public users can only read individual certificate records for verification
-    // Only authenticated admins can list, create, update, or delete certificates
+    // Public visitors can only fetch individual certificate records by Certificate ID.
+    // Listing all certificates and writing records requires admin authentication.
     match /certificates/{certificateId} {
       allow get: if true;
       allow list: if isAdmin();
@@ -26,28 +65,20 @@ service cloud.firestore {
     }
 
     // Awards collection
-    // Public can read awards for verification
-    // Only authenticated admins can create, update, or revoke
+    // Admin-only management
     match /awards/{awardId} {
-      allow read: if true;
-      allow write: if isAdmin();
-    }
-
-    // Enquiries collection
-    // Public can create new enquiries
-    // Only authenticated admins can read, update status, or delete
-    match /enquiries/{enquiryId} {
-      allow create: if request.resource.data.keys().hasAll(['fullName', 'email', 'phone', 'message', 'status'])
-                    && request.resource.data.status == 'pending';
-      allow read, update, delete: if isAdmin();
+      allow read, write: if isAdmin();
     }
 
     // Site Settings collection
-    // Public can read settings
-    // Only authenticated admins can update
     match /siteSettings/{settingId} {
       allow read: if true;
       allow write: if isAdmin();
+    }
+
+    // Default deny
+    match /{document=**} {
+      allow read, write: if false;
     }
   }
 }

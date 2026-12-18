@@ -1,8 +1,12 @@
 import { AdminUser } from '../types';
-import { auth, isFirebaseConfigured } from './firebase';
-import { signInWithEmailAndPassword, signOut as fbSignOut, onAuthStateChanged, User } from 'firebase/auth';
-
-const ADMIN_STORAGE_KEY = 'icg_admin_session';
+import { getFirebaseAuth } from './firebase';
+import {
+  signInWithEmailAndPassword,
+  signOut as fbSignOut,
+  setPersistence,
+  browserLocalPersistence,
+  User,
+} from 'firebase/auth';
 
 export interface AuthState {
   isAuthenticated: boolean;
@@ -10,70 +14,61 @@ export interface AuthState {
   loading: boolean;
 }
 
+export function mapFirebaseUserToAdmin(fbUser: User): AdminUser {
+  return {
+    email: fbUser.email || '',
+    name: fbUser.displayName || 'Administrator',
+    role: 'superadmin',
+  };
+}
+
+function formatAuthError(code?: string, fallbackMessage?: string): string {
+  switch (code) {
+    case 'auth/invalid-credential':
+    case 'auth/wrong-password':
+    case 'auth/user-not-found':
+      return 'Invalid email or password. Please verify your Firebase administrator credentials.';
+    case 'auth/invalid-email':
+      return 'Please enter a valid email address.';
+    case 'auth/user-disabled':
+      return 'This administrator account has been disabled in Firebase Authentication.';
+    case 'auth/too-many-requests':
+      return 'Too many failed login attempts. Please wait a few minutes before trying again.';
+    case 'auth/network-request-failed':
+      return 'Network error while connecting to Firebase Authentication. Please check your internet connection.';
+    default:
+      return fallbackMessage || 'Authentication failed. Please verify your administrator credentials.';
+  }
+}
+
 export const authService = {
-  getInitialState(): AuthState {
-    const session = localStorage.getItem(ADMIN_STORAGE_KEY);
-    if (session) {
-      try {
-        const user = JSON.parse(session) as AdminUser;
-        return { isAuthenticated: true, user, loading: false };
-      } catch {
-        // invalid session
-      }
-    }
-    return { isAuthenticated: false, user: null, loading: false };
-  },
-
-  async login(email: string, password: string): Promise<{ success: boolean; user?: AdminUser; error?: string }> {
+  async login(
+    email: string,
+    password: string
+  ): Promise<{ success: boolean; user?: AdminUser; error?: string }> {
     const cleanEmail = email.trim();
-
-    if (isFirebaseConfigured() && auth) {
-      try {
-        const cred = await signInWithEmailAndPassword(auth, cleanEmail, password);
-        const adminUser: AdminUser = {
-          email: cred.user.email || cleanEmail,
-          name: cred.user.displayName || 'Administrator',
-          role: 'superadmin',
-        };
-        localStorage.setItem(ADMIN_STORAGE_KEY, JSON.stringify(adminUser));
-        return { success: true, user: adminUser };
-      } catch (err: any) {
-        return {
-          success: false,
-          error: err.message || 'Firebase authentication failed. Please verify administrator credentials.',
-        };
-      }
+    if (!cleanEmail || !password) {
+      return { success: false, error: 'Email and password are required.' };
     }
 
-    // Default development / initial setup administrator
-    // Allows immediate management without blocking when Firebase credentials are not yet linked
-    if (
-      (cleanEmail === 'admin@iconiccreationofgod.com' && password === 'IconicRoyalAdmin2026!') ||
-      (cleanEmail === 'admin@jantalive.com' && password === 'Delhi2026Gala')
-    ) {
-      const adminUser: AdminUser = {
-        email: cleanEmail,
-        name: cleanEmail.includes('janta') ? 'Janta Live Admin' : 'Executive Administrator',
-        role: 'superadmin',
+    try {
+      const auth = getFirebaseAuth();
+      await setPersistence(auth, browserLocalPersistence);
+      const cred = await signInWithEmailAndPassword(auth, cleanEmail, password);
+      return {
+        success: true,
+        user: mapFirebaseUserToAdmin(cred.user),
       };
-      localStorage.setItem(ADMIN_STORAGE_KEY, JSON.stringify(adminUser));
-      return { success: true, user: adminUser };
+    } catch (err: any) {
+      return {
+        success: false,
+        error: formatAuthError(err?.code, err?.message),
+      };
     }
-
-    return {
-      success: false,
-      error: 'Invalid administrator credentials. (Default local setup: admin@iconiccreationofgod.com / IconicRoyalAdmin2026!)',
-    };
   },
 
   async logout(): Promise<void> {
-    localStorage.removeItem(ADMIN_STORAGE_KEY);
-    if (isFirebaseConfigured() && auth) {
-      try {
-        await fbSignOut(auth);
-      } catch (err) {
-        // silent
-      }
-    }
+    const auth = getFirebaseAuth();
+    await fbSignOut(auth);
   },
 };

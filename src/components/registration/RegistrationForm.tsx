@@ -199,6 +199,12 @@ export const RegistrationForm: React.FC = () => {
     setIsSubmitting(true);
 
     try {
+      // 4b. Check Firestore for duplicate phone or email before submitting
+      const dupCheck = await registrationService.checkDuplicate(email.trim(), mobile.trim());
+      if (dupCheck.duplicate) {
+        throw new Error(dupCheck.error || 'A registration with this mobile number or email already exists.');
+      }
+
       // 5. Submit to Formcarry
       const formData = new FormData();
       formData.append('name', name.trim());
@@ -292,7 +298,7 @@ export const RegistrationForm: React.FC = () => {
         console.warn('EmailJS Notification Notice (Formcarry saved):', eje);
       }
 
-      // 7. Save in local/Firebase registry for Admin Dashboard persistence
+      // 7. Save in Firestore for permanent persistence & Admin Dashboard
       const registryResult = await registrationService.submit({
         fullName: name.trim(),
         dob: '2000-01-01',
@@ -312,12 +318,21 @@ export const RegistrationForm: React.FC = () => {
         ],
         experienceLevel: 'Professional',
         portfolioUrl: portfolioUrl,
+        idProofUrl: idProofUrl,
+        paymentUrl: paymentUrl,
+        videoLink: videoLink.trim() || undefined,
         shortIntroduction: aboutYourself.trim(),
         photoUrl: photoUrl,
         termsAccepted: true,
       });
 
-      const refId = registryResult.registration?.id || `ICG-2026-REG-${Math.floor(1000 + Math.random() * 9000)}`;
+      if (!registryResult.success || !registryResult.registration) {
+        throw new Error(
+          registryResult.error || 'Unable to save registration to Firestore. Please try again.'
+        );
+      }
+
+      const refId = registryResult.registration.id;
 
       setSubmittedData({
         referenceId: refId,

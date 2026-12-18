@@ -32,6 +32,9 @@ export interface Registration {
   interestedIn: ParticipationTrack[];
   experienceLevel: ExperienceLevel;
   portfolioUrl?: string;
+  idProofUrl?: string;
+  paymentUrl?: string;
+  videoLink?: string;
   shortIntroduction?: string;
   photoUrl?: string;
   termsAccepted: boolean;

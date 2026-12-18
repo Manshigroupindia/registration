@@ -1,21 +1,25 @@
 import React, { useState } from 'react';
-import { useNavigate, useLocation, Link } from 'react-router-dom';
+import { useNavigate, useLocation, Link, Navigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { BRAND_ASSETS } from '../../assets/constants';
 import { ShieldCheck, Lock, Mail, ArrowLeft, AlertCircle } from 'lucide-react';
 import { SEO } from '../../components/common/SEO';
 
 export const AdminLogin: React.FC = () => {
-  const [email, setEmail] = useState('admin@iconiccreationofgod.com');
-  const [password, setPassword] = useState('IconicRoyalAdmin2026!');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const { login } = useAuth();
+  const { login, isAuthenticated, loading } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
   const from = (location.state as any)?.from?.pathname || '/admin/dashboard';
+
+  if (!loading && isAuthenticated) {
+    return <Navigate to={from} replace />;
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -77,7 +81,7 @@ export const AdminLogin: React.FC = () => {
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="admin@iconiccreationofgod.com"
+                placeholder="Enter administrator email"
                 className="w-full pl-11 pr-space-md py-3 rounded-xl bg-surface-container-high text-on-surface placeholder:text-outline-variant font-body-sm focus:outline-none focus:ring-1 focus:ring-primary border border-outline-variant/30 text-body-md"
               />
             </div>

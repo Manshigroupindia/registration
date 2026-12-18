@@ -1,130 +1,176 @@
-import { Registration, RegistrationStatus, PageantCategory, ParticipationTrack } from '../types';
-import { db, isFirebaseConfigured } from './firebase';
-import { INITIAL_REGISTRATIONS } from './seedData';
-import { collection, doc, setDoc, getDocs, updateDoc, deleteDoc } from 'firebase/firestore';
+import { Registration, RegistrationStatus } from '../types';
+import { getFirebaseFirestore } from './firebase';
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  updateDoc,
+  deleteDoc,
+  writeBatch,
+} from 'firebase/firestore';
 
-const LOCAL_STORAGE_KEY = 'icg_registrations';
+const REGISTRATIONS_COLLECTION = 'registrations';
+const REGISTRATIONS_INDEX_COLLECTION = 'registrations_index';
 
-function getStoredRegistrations(): Registration[] {
-  const data = localStorage.getItem(LOCAL_STORAGE_KEY);
-  if (!data) {
-    localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(INITIAL_REGISTRATIONS));
-    return INITIAL_REGISTRATIONS;
+async function sha256Hex(value: string): Promise<string> {
+  if (typeof crypto !== 'undefined' && crypto.subtle) {
+    const encoded = new TextEncoder().encode(value);
+    const hashBuffer = await crypto.subtle.digest('SHA-256', encoded);
+    return Array.from(new Uint8Array(hashBuffer))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
   }
-  try {
-    return JSON.parse(data);
-  } catch {
-    return INITIAL_REGISTRATIONS;
-  }
+  // Fallback deterministic encoding if subtle crypto is unavailable in an insecure test context
+  return Array.from(value)
+    .map((ch) => ch.charCodeAt(0).toString(16).padStart(2, '0'))
+    .join('');
 }
 
-function saveStoredRegistrations(records: Registration[]): void {
-  localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(records));
+async function getUniquenessDocIds(email: string, phone: string): Promise<{
+  emailDocId: string;
+  phoneDocId: string;
+  cleanEmail: string;
+  cleanPhone: string;
+}> {
+  const cleanEmail = email.trim().toLowerCase();
+  const cleanPhone = phone.replace(/\D/g, '');
+  const [emailHash, phoneHash] = await Promise.all([
+    sha256Hex(`email:${cleanEmail}`),
+    sha256Hex(`phone:${cleanPhone}`),
+  ]);
+  return {
+    emailDocId: `email_${emailHash}`,
+    phoneDocId: `phone_${phoneHash}`,
+    cleanEmail,
+    cleanPhone,
+  };
+}
+
+function sortNewestFirst(records: Registration[]): Registration[] {
+  return [...records].sort((a, b) => {
+    const tA = Date.parse(a.createdAt || '') || 0;
+    const tB = Date.parse(b.createdAt || '') || 0;
+    return tB - tA;
+  });
 }
 
 export const registrationService = {
   async getAll(): Promise<Registration[]> {
-    if (isFirebaseConfigured() && db) {
-      try {
-        const querySnapshot = await getDocs(collection(db, 'registrations'));
-        if (!querySnapshot.empty) {
-          const list: Registration[] = [];
-          querySnapshot.forEach((d) => list.push(d.data() as Registration));
-          return list;
-        }
-      } catch (err) {
-        console.warn('Firestore fetch failed, using local storage fallback.', err);
-      }
-    }
-    return getStoredRegistrations();
+    const db = getFirebaseFirestore();
+    const querySnapshot = await getDocs(collection(db, REGISTRATIONS_COLLECTION));
+    const list: Registration[] = [];
+    querySnapshot.forEach((docSnap) => {
+      list.push(docSnap.data() as Registration);
+    });
+    return sortNewestFirst(list);
   },
 
-  async getById(id: string): Promise<Registration | null> {
-    const all = await this.getAll();
-    return all.find((r) => r.id.toLowerCase() === id.trim().toLowerCase()) || null;
-  },
-
-  async submit(data: Omit<Registration, 'id' | 'createdAt' | 'status'>): Promise<{ success: boolean; registration?: Registration; error?: string }> {
-    const existing = await this.getAll();
-    
-    // Check duplicate by phone or email
-    const cleanPhone = data.phone.replace(/\D/g, '');
-    const cleanEmail = data.email.trim().toLowerCase();
-    
-    const duplicate = existing.find(
-      (r) => r.phone.replace(/\D/g, '') === cleanPhone || r.email.trim().toLowerCase() === cleanEmail
+  async checkDuplicate(
+    email: string,
+    phone: string
+  ): Promise<{ duplicate: boolean; error?: string }> {
+    const db = getFirebaseFirestore();
+    const { emailDocId, phoneDocId, cleanEmail, cleanPhone } = await getUniquenessDocIds(
+      email,
+      phone
     );
 
-    if (duplicate) {
+    const [emailSnap, phoneSnap] = await Promise.all([
+      getDoc(doc(db, REGISTRATIONS_INDEX_COLLECTION, emailDocId)),
+      getDoc(doc(db, REGISTRATIONS_INDEX_COLLECTION, phoneDocId)),
+    ]);
+
+    if (phoneSnap.exists() || emailSnap.exists()) {
       return {
-        success: false,
-        error: `A registration with this mobile number (+91 ${cleanPhone}) or email (${cleanEmail}) already exists under Registration ID: ${duplicate.id}.`,
+        duplicate: true,
+        error: `A registration with this mobile number (+91 ${cleanPhone}) or email (${cleanEmail}) already exists.`,
       };
     }
 
-    // Generate unique ID: ICG-2026-REG-XXXX
-    const randomSuffix = Math.floor(1000 + Math.random() * 9000);
-    const newId = `ICG-2026-REG-${randomSuffix}`;
-
-    const newRecord: Registration = {
-      ...data,
-      id: newId,
-      status: 'pending',
-      createdAt: new Date().toISOString(),
-    };
-
-    // Save to Firestore if available
-    if (isFirebaseConfigured() && db) {
-      try {
-        await setDoc(doc(db, 'registrations', newId), newRecord);
-      } catch (err) {
-        console.warn('Failed to sync to Firestore, saved to local cache.', err);
-      }
-    }
-
-    // Always update local cache
-    const updated = [newRecord, ...existing];
-    saveStoredRegistrations(updated);
-
-    return {
-      success: true,
-      registration: newRecord,
-    };
+    return { duplicate: false };
   },
 
-  async updateStatus(id: string, status: RegistrationStatus): Promise<boolean> {
-    const list = await this.getAll();
-    const index = list.findIndex((r) => r.id === id);
-    if (index === -1) return false;
+  async submit(
+    data: Omit<Registration, 'id' | 'createdAt' | 'status'>
+  ): Promise<{ success: boolean; registration?: Registration; error?: string }> {
+    try {
+      const db = getFirebaseFirestore();
+      const { emailDocId, phoneDocId, cleanEmail, cleanPhone } = await getUniquenessDocIds(
+        data.email,
+        data.phone
+      );
 
-    list[index].status = status;
-    saveStoredRegistrations(list);
-
-    if (isFirebaseConfigured() && db) {
-      try {
-        await updateDoc(doc(db, 'registrations', id), { status });
-      } catch (err) {
-        console.warn('Firestore updateDoc failed:', err);
+      const dupCheck = await this.checkDuplicate(cleanEmail, cleanPhone);
+      if (dupCheck.duplicate) {
+        return { success: false, error: dupCheck.error };
       }
-    }
 
-    return true;
+      const randomSuffix = `${Date.now().toString().slice(-4)}${Math.floor(10 + Math.random() * 89)}`;
+      const newId = `ICG-2026-REG-${randomSuffix}`;
+      const now = new Date().toISOString();
+
+      const newRecord: Registration = {
+        ...data,
+        id: newId,
+        email: cleanEmail,
+        phone: cleanPhone,
+        status: 'pending',
+        createdAt: now,
+      };
+
+      const batch = writeBatch(db);
+      batch.set(doc(db, REGISTRATIONS_COLLECTION, newId), newRecord);
+      batch.set(doc(db, REGISTRATIONS_INDEX_COLLECTION, emailDocId), {
+        type: 'email',
+        createdAt: now,
+      });
+      batch.set(doc(db, REGISTRATIONS_INDEX_COLLECTION, phoneDocId), {
+        type: 'phone',
+        createdAt: now,
+      });
+      await batch.commit();
+
+      return {
+        success: true,
+        registration: newRecord,
+      };
+    } catch (err: any) {
+      return {
+        success: false,
+        error: err?.message || 'Failed to save registration to Firestore. Please try again.',
+      };
+    }
   },
 
-  async delete(id: string): Promise<boolean> {
-    const list = await this.getAll();
-    const filtered = list.filter((r) => r.id !== id);
-    saveStoredRegistrations(filtered);
+  async updateStatus(id: string, status: RegistrationStatus): Promise<void> {
+    const db = getFirebaseFirestore();
+    await updateDoc(doc(db, REGISTRATIONS_COLLECTION, id), { status });
+  },
 
-    if (isFirebaseConfigured() && db) {
+  async update(id: string, updates: Partial<Registration>): Promise<void> {
+    const db = getFirebaseFirestore();
+    await updateDoc(doc(db, REGISTRATIONS_COLLECTION, id), updates);
+  },
+
+  async delete(id: string, record?: Registration): Promise<void> {
+    const db = getFirebaseFirestore();
+    await deleteDoc(doc(db, REGISTRATIONS_COLLECTION, id));
+
+    if (record?.email || record?.phone) {
       try {
-        await deleteDoc(doc(db, 'registrations', id));
-      } catch (err) {
-        console.warn('Firestore deleteDoc failed:', err);
+        const { emailDocId, phoneDocId } = await getUniquenessDocIds(
+          record.email || '',
+          record.phone || ''
+        );
+        await Promise.allSettled([
+          record.email ? deleteDoc(doc(db, REGISTRATIONS_INDEX_COLLECTION, emailDocId)) : Promise.resolve(),
+          record.phone ? deleteDoc(doc(db, REGISTRATIONS_INDEX_COLLECTION, phoneDocId)) : Promise.resolve(),
+        ]);
+      } catch {
+        // Non-blocking cleanup for legacy records
       }
     }
-
-    return true;
   },
 
   exportToCSV(records: Registration[]): void {
@@ -161,7 +207,8 @@ export const registrationService = {
       `"${new Date(r.createdAt).toLocaleDateString()}"`,
     ]);
 
-    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map((e) => e.join(','))].join('\n');
+    const csvContent =
+      'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map((e) => e.join(','))].join('\n');
     const encodedUri = encodeURI(csvContent);
     const link = document.createElement('a');
     link.setAttribute('href', encodedUri);

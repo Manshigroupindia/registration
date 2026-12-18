@@ -64,11 +64,10 @@ export const ContactUs: React.FC = () => {
         throw new Error(errDesc);
       }
 
-      // Also persist in local/Firestore registry for Admin Enquiries dashboard
-      try {
-        await enquiryService.submit(formData);
-      } catch (err) {
-        console.warn('Enquiry local storage notice:', err);
+      // Persist in Firestore for Admin Enquiries dashboard
+      const enquiryRes = await enquiryService.submit(formData);
+      if (!enquiryRes.success) {
+        throw new Error(enquiryRes.error || 'Failed to save enquiry to Firestore.');
       }
 
       setIsSuccess(true);

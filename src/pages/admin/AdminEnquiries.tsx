@@ -11,7 +11,9 @@ import {
   CheckCircle2, 
   X,
   Mail,
-  Phone
+  Phone,
+  AlertCircle,
+  Loader2
 } from 'lucide-react';
 
 export const AdminEnquiries: React.FC = () => {
@@ -20,10 +22,22 @@ export const AdminEnquiries: React.FC = () => {
   const [statusFilter, setStatusFilter] = useState<string>('All');
   const [selectedRecord, setSelectedRecord] = useState<ContactEnquiry | null>(null);
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [notification, setNotification] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   const fetchRecords = async () => {
-    const data = await enquiryService.getAll();
-    setEnquiries(data);
+    setLoading(true);
+    try {
+      const data = await enquiryService.getAll();
+      setEnquiries(data);
+    } catch (err: any) {
+      setNotification({
+        type: 'error',
+        message: err?.message || 'Failed to load enquiries from Firestore.',
+      });
+    } finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => {
@@ -31,20 +45,38 @@ export const AdminEnquiries: React.FC = () => {
   }, []);
 
   const handleStatusChange = async (id: string, status: EnquiryStatus) => {
-    await enquiryService.updateStatus(id, status);
-    if (selectedRecord && selectedRecord.id === id) {
-      setSelectedRecord({ ...selectedRecord, status });
+    setNotification(null);
+    try {
+      await enquiryService.updateStatus(id, status);
+      if (selectedRecord && selectedRecord.id === id) {
+        setSelectedRecord({ ...selectedRecord, status });
+      }
+      setNotification({ type: 'success', message: `Enquiry ${id} updated to "${status}".` });
+      await fetchRecords();
+    } catch (err: any) {
+      setNotification({
+        type: 'error',
+        message: err?.message || 'Failed to update enquiry status in Firestore.',
+      });
     }
-    fetchRecords();
   };
 
   const handleDelete = async (id: string) => {
-    await enquiryService.delete(id);
-    setDeleteConfirmId(null);
-    if (selectedRecord && selectedRecord.id === id) {
-      setSelectedRecord(null);
+    setNotification(null);
+    try {
+      await enquiryService.delete(id);
+      setDeleteConfirmId(null);
+      if (selectedRecord && selectedRecord.id === id) {
+        setSelectedRecord(null);
+      }
+      setNotification({ type: 'success', message: `Enquiry ${id} deleted from Firestore.` });
+      await fetchRecords();
+    } catch (err: any) {
+      setNotification({
+        type: 'error',
+        message: err?.message || 'Failed to delete enquiry from Firestore.',
+      });
     }
-    fetchRecords();
   };
 
   const filtered = enquiries.filter((e) => {
@@ -68,6 +100,29 @@ export const AdminEnquiries: React.FC = () => {
         <AdminNavbar title="Communications & Enquiry Management" />
 
         <main className="p-space-lg lg:p-space-xl flex flex-col gap-space-lg max-w-7xl">
+          {notification && (
+            <div
+              role="alert"
+              className={`p-4 rounded-2xl border flex items-center justify-between gap-3 text-xs sm:text-sm font-medium ${
+                notification.type === 'success'
+                  ? 'bg-emerald-500/10 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                  : 'bg-rose-500/10 border-rose-500/40 text-rose-700 dark:text-rose-300'
+              }`}
+            >
+              <div className="flex items-center gap-2">
+                {notification.type === 'success' ? (
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                ) : (
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                )}
+                <span>{notification.message}</span>
+              </div>
+              <button type="button" onClick={() => setNotification(null)} className="p-1">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+
           {/* Controls Bar */}
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-space-md bg-surface-container rounded-3xl p-space-md border border-outline-variant/30 shadow-lg">
             <div className="relative flex-1 min-w-[240px]">
@@ -110,7 +165,16 @@ export const AdminEnquiries: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-surface-variant/30">
-                  {filtered.length === 0 ? (
+                  {loading ? (
+                    <tr>
+                      <td colSpan={6} className="py-12 text-center text-outline">
+                        <div className="inline-flex items-center gap-2">
+                          <Loader2 className="w-4 h-4 animate-spin text-primary" />
+                          <span>Loading enquiries from Firestore...</span>
+                        </div>
+                      </td>
+                    </tr>
+                  ) : filtered.length === 0 ? (
                     <tr>
                       <td colSpan={6} className="py-12 text-center text-outline">
                         No enquiry messages logged.

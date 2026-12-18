@@ -14,7 +14,10 @@ import {
   XCircle, 
   Clock, 
   X,
-  ExternalLink
+  ExternalLink,
+  AlertCircle,
+  CheckCircle2,
+  Loader2
 } from 'lucide-react';
 
 const OFFICIAL_CATEGORIES = [
@@ -34,12 +37,21 @@ export const AdminRegistrations: React.FC = () => {
   const [selectedRecord, setSelectedRecord] = useState<Registration | null>(null);
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [notification, setNotification] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   const fetchRecords = async () => {
     setLoading(true);
-    const data = await registrationService.getAll();
-    setRegistrations(data);
-    setLoading(false);
+    try {
+      const data = await registrationService.getAll();
+      setRegistrations(data);
+    } catch (err: any) {
+      setNotification({
+        type: 'error',
+        message: err?.message || 'Failed to load registrations from Firestore.',
+      });
+    } finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => {
@@ -47,20 +59,45 @@ export const AdminRegistrations: React.FC = () => {
   }, []);
 
   const handleStatusChange = async (id: string, status: RegistrationStatus) => {
-    await registrationService.updateStatus(id, status);
-    if (selectedRecord && selectedRecord.id === id) {
-      setSelectedRecord({ ...selectedRecord, status });
+    setNotification(null);
+    try {
+      await registrationService.updateStatus(id, status);
+      if (selectedRecord && selectedRecord.id === id) {
+        setSelectedRecord({ ...selectedRecord, status });
+      }
+      setNotification({
+        type: 'success',
+        message: `Registration ${id} status updated to "${status}".`,
+      });
+      await fetchRecords();
+    } catch (err: any) {
+      setNotification({
+        type: 'error',
+        message: err?.message || 'Failed to update registration status in Firestore.',
+      });
     }
-    fetchRecords();
   };
 
   const handleDelete = async (id: string) => {
-    await registrationService.delete(id);
-    setDeleteConfirmId(null);
-    if (selectedRecord && selectedRecord.id === id) {
-      setSelectedRecord(null);
+    setNotification(null);
+    const targetRecord = registrations.find((r) => r.id === id);
+    try {
+      await registrationService.delete(id, targetRecord);
+      setDeleteConfirmId(null);
+      if (selectedRecord && selectedRecord.id === id) {
+        setSelectedRecord(null);
+      }
+      setNotification({
+        type: 'success',
+        message: `Registration ${id} deleted from Firestore.`,
+      });
+      await fetchRecords();
+    } catch (err: any) {
+      setNotification({
+        type: 'error',
+        message: err?.message || 'Failed to delete registration from Firestore.',
+      });
     }
-    fetchRecords();
   };
 
   // Extract any legacy categories in the database (e.g. 'Mr', 'Miss', 'Mrs', 'Seminar')
@@ -94,6 +131,29 @@ export const AdminRegistrations: React.FC = () => {
         <AdminNavbar title="Candidate Dossier & Registration Management" />
 
         <main className="p-space-lg lg:p-space-xl flex flex-col gap-space-lg max-w-7xl">
+          {notification && (
+            <div
+              role="alert"
+              className={`p-4 rounded-2xl border flex items-center justify-between gap-3 text-xs sm:text-sm font-medium ${
+                notification.type === 'success'
+                  ? 'bg-emerald-500/10 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                  : 'bg-rose-500/10 border-rose-500/40 text-rose-700 dark:text-rose-300'
+              }`}
+            >
+              <div className="flex items-center gap-2">
+                {notification.type === 'success' ? (
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                ) : (
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                )}
+                <span>{notification.message}</span>
+              </div>
+              <button type="button" onClick={() => setNotification(null)} className="p-1">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+
           {/* Controls Bar */}
           <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-space-md bg-surface-container rounded-3xl p-space-md border border-outline-variant/30 shadow-lg">
             
@@ -179,7 +239,16 @@ export const AdminRegistrations: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-surface-variant/30">
-                  {filtered.length === 0 ? (
+                  {loading ? (
+                    <tr>
+                      <td colSpan={7} className="py-12 text-center text-outline">
+                        <div className="inline-flex items-center gap-2">
+                          <Loader2 className="w-4 h-4 animate-spin text-primary" />
+                          <span>Loading registrations from Firestore...</span>
+                        </div>
+                      </td>
+                    </tr>
+                  ) : filtered.length === 0 ? (
                     <tr>
                       <td colSpan={7} className="py-12 text-center text-outline">
                         No registrations match the selected criteria.
@@ -321,15 +390,49 @@ export const AdminRegistrations: React.FC = () => {
 
             {selectedRecord.portfolioUrl && (
               <div className="p-3 rounded-xl bg-surface-container-low border border-outline-variant/20 flex items-center justify-between">
-                <div>
-                  <span className="text-xs text-outline uppercase block">Portfolio / Instagram</span>
-                  <span className="text-primary font-mono text-xs">{selectedRecord.portfolioUrl}</span>
+                <div className="min-w-0">
+                  <span className="text-xs text-outline uppercase block">Portfolio / Document URL</span>
+                  <span className="text-primary font-mono text-xs truncate block">{selectedRecord.portfolioUrl}</span>
                 </div>
                 <a
                   href={selectedRecord.portfolioUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="p-2 rounded-lg bg-surface-container hover:bg-surface-container-high text-primary"
+                  className="p-2 rounded-lg bg-surface-container hover:bg-surface-container-high text-primary shrink-0"
+                >
+                  <ExternalLink className="w-4 h-4" />
+                </a>
+              </div>
+            )}
+
+            {selectedRecord.idProofUrl && (
+              <div className="p-3 rounded-xl bg-surface-container-low border border-outline-variant/20 flex items-center justify-between">
+                <div className="min-w-0">
+                  <span className="text-xs text-outline uppercase block">ID Proof URL</span>
+                  <span className="text-primary font-mono text-xs truncate block">{selectedRecord.idProofUrl}</span>
+                </div>
+                <a
+                  href={selectedRecord.idProofUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="p-2 rounded-lg bg-surface-container hover:bg-surface-container-high text-primary shrink-0"
+                >
+                  <ExternalLink className="w-4 h-4" />
+                </a>
+              </div>
+            )}
+
+            {selectedRecord.paymentUrl && (
+              <div className="p-3 rounded-xl bg-surface-container-low border border-outline-variant/20 flex items-center justify-between">
+                <div className="min-w-0">
+                  <span className="text-xs text-outline uppercase block">Payment Receipt URL</span>
+                  <span className="text-primary font-mono text-xs truncate block">{selectedRecord.paymentUrl}</span>
+                </div>
+                <a
+                  href={selectedRecord.paymentUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="p-2 rounded-lg bg-surface-container hover:bg-surface-container-high text-primary shrink-0"
                 >
                   <ExternalLink className="w-4 h-4" />
                 </a>

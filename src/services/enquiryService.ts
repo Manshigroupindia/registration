@@ -1,98 +1,65 @@
 import { ContactEnquiry, EnquiryStatus } from '../types';
-import { db, isFirebaseConfigured } from './firebase';
-import { INITIAL_ENQUIRIES } from './seedData';
+import { getFirebaseFirestore } from './firebase';
 import { collection, doc, setDoc, getDocs, updateDoc, deleteDoc } from 'firebase/firestore';
 
-const LOCAL_STORAGE_KEY = 'icg_enquiries';
+const ENQUIRIES_COLLECTION = 'enquiries';
 
-function getStoredEnquiries(): ContactEnquiry[] {
-  const data = localStorage.getItem(LOCAL_STORAGE_KEY);
-  if (!data) {
-    localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(INITIAL_ENQUIRIES));
-    return INITIAL_ENQUIRIES;
-  }
-  try {
-    return JSON.parse(data);
-  } catch {
-    return INITIAL_ENQUIRIES;
-  }
-}
-
-function saveStoredEnquiries(records: ContactEnquiry[]): void {
-  localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(records));
+function sortNewestFirst(records: ContactEnquiry[]): ContactEnquiry[] {
+  return [...records].sort((a, b) => {
+    const tA = Date.parse(a.createdAt || '') || 0;
+    const tB = Date.parse(b.createdAt || '') || 0;
+    return tB - tA;
+  });
 }
 
 export const enquiryService = {
   async getAll(): Promise<ContactEnquiry[]> {
-    if (isFirebaseConfigured() && db) {
-      try {
-        const querySnapshot = await getDocs(collection(db, 'enquiries'));
-        if (!querySnapshot.empty) {
-          const list: ContactEnquiry[] = [];
-          querySnapshot.forEach((d) => list.push(d.data() as ContactEnquiry));
-          return list;
-        }
-      } catch (err) {
-        console.warn('Firestore fetch failed, using local enquiries fallback.', err);
-      }
-    }
-    return getStoredEnquiries();
+    const db = getFirebaseFirestore();
+    const querySnapshot = await getDocs(collection(db, ENQUIRIES_COLLECTION));
+    const list: ContactEnquiry[] = [];
+    querySnapshot.forEach((docSnap) => {
+      list.push(docSnap.data() as ContactEnquiry);
+    });
+    return sortNewestFirst(list);
   },
 
-  async submit(data: Omit<ContactEnquiry, 'id' | 'createdAt' | 'status'>): Promise<{ success: boolean; enquiry?: ContactEnquiry }> {
-    const all = await this.getAll();
-    const randomSuffix = Math.floor(100 + Math.random() * 900);
-    const newId = `ICG-ENQ-2026-${randomSuffix}`;
+  async submit(
+    data: Omit<ContactEnquiry, 'id' | 'createdAt' | 'status'>
+  ): Promise<{ success: boolean; enquiry?: ContactEnquiry; error?: string }> {
+    try {
+      const db = getFirebaseFirestore();
+      const uniqueSuffix = `${Date.now().toString().slice(-5)}${Math.floor(10 + Math.random() * 89)}`;
+      const newId = `ICG-ENQ-2026-${uniqueSuffix}`;
 
-    const newEnquiry: ContactEnquiry = {
-      ...data,
-      id: newId,
-      status: 'pending',
-      createdAt: new Date().toISOString(),
-    };
+      const newEnquiry: ContactEnquiry = {
+        ...data,
+        fullName: data.fullName.trim(),
+        email: data.email.trim(),
+        phone: data.phone.replace(/\D/g, ''),
+        subject: data.subject.trim(),
+        message: data.message.trim(),
+        id: newId,
+        status: 'pending',
+        createdAt: new Date().toISOString(),
+      };
 
-    if (isFirebaseConfigured() && db) {
-      try {
-        await setDoc(doc(db, 'enquiries', newId), newEnquiry);
-      } catch (err) {
-        console.warn('Firestore save failed, caching locally.', err);
-      }
+      await setDoc(doc(db, ENQUIRIES_COLLECTION, newId), newEnquiry);
+      return { success: true, enquiry: newEnquiry };
+    } catch (err: any) {
+      return {
+        success: false,
+        error: err?.message || 'Failed to save enquiry to Firestore.',
+      };
     }
-
-    saveStoredEnquiries([newEnquiry, ...all]);
-    return { success: true, enquiry: newEnquiry };
   },
 
-  async updateStatus(id: string, status: EnquiryStatus): Promise<boolean> {
-    const all = await this.getAll();
-    const index = all.findIndex((e) => e.id === id);
-    if (index === -1) return false;
-
-    all[index].status = status;
-    saveStoredEnquiries(all);
-
-    if (isFirebaseConfigured() && db) {
-      try {
-        await updateDoc(doc(db, 'enquiries', id), { status });
-      } catch (err) {
-        console.warn('Firestore update failed:', err);
-      }
-    }
-    return true;
+  async updateStatus(id: string, status: EnquiryStatus): Promise<void> {
+    const db = getFirebaseFirestore();
+    await updateDoc(doc(db, ENQUIRIES_COLLECTION, id), { status });
   },
 
-  async delete(id: string): Promise<boolean> {
-    const all = await this.getAll();
-    const filtered = all.filter((e) => e.id !== id);
-    saveStoredEnquiries(filtered);
-
-    if (isFirebaseConfigured() && db) {
-      try {
-        await deleteDoc(doc(db, 'enquiries', id));
-      } catch (err) {
-        console.warn('Firestore delete failed:', err);
-      }
-    }
-    return true;
+  async delete(id: string): Promise<void> {
+    const db = getFirebaseFirestore();
+    await deleteDoc(doc(db, ENQUIRIES_COLLECTION, id));
   },
 };

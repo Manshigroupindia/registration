@@ -13,7 +13,9 @@ import {
   Eye, 
   Link as LinkIcon, 
   X,
-  AlertCircle
+  AlertCircle,
+  CheckCircle2,
+  Loader2
 } from 'lucide-react';
 
 export const AdminAwards: React.FC = () => {
@@ -43,10 +45,22 @@ export const AdminAwards: React.FC = () => {
   });
 
   const [createError, setCreateError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [notification, setNotification] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   const fetchRecords = async () => {
-    const data = await awardService.getAll();
-    setAwards(data);
+    setLoading(true);
+    try {
+      const data = await awardService.getAll();
+      setAwards(data);
+    } catch (err: any) {
+      setNotification({
+        type: 'error',
+        message: err?.message || 'Failed to load awards from Firestore.',
+      });
+    } finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => {
@@ -56,6 +70,7 @@ export const AdminAwards: React.FC = () => {
   const handleCreateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setCreateError(null);
+    setNotification(null);
 
     const res = await awardService.create({
       ...newAward,
@@ -78,7 +93,8 @@ export const AdminAwards: React.FC = () => {
         presenters: 'Janta Live News & Deven Jha Productions',
         status: 'verified',
       });
-      fetchRecords();
+      setNotification({ type: 'success', message: 'Award record saved to Firestore.' });
+      await fetchRecords();
     } else {
       setCreateError(res.error || 'Failed to register award record.');
     }
@@ -86,21 +102,39 @@ export const AdminAwards: React.FC = () => {
 
   const handleRevoke = async () => {
     if (!revokeModalId) return;
-    await awardService.revoke(revokeModalId, revocationReason || 'Administrative revocation by Secretariat.');
-    setRevokeModalId(null);
-    setRevocationReason('');
-    fetchRecords();
+    setNotification(null);
+    try {
+      await awardService.revoke(revokeModalId, revocationReason || 'Administrative revocation by Secretariat.');
+      setRevokeModalId(null);
+      setRevocationReason('');
+      setNotification({ type: 'success', message: 'Award status updated to revoked in Firestore.' });
+      await fetchRecords();
+    } catch (err: any) {
+      setNotification({ type: 'error', message: err?.message || 'Failed to revoke award.' });
+    }
   };
 
   const handleRestore = async (id: string) => {
-    await awardService.restore(id);
-    fetchRecords();
+    setNotification(null);
+    try {
+      await awardService.restore(id);
+      setNotification({ type: 'success', message: `Award ${id} restored in Firestore.` });
+      await fetchRecords();
+    } catch (err: any) {
+      setNotification({ type: 'error', message: err?.message || 'Failed to restore award.' });
+    }
   };
 
   const handleDelete = async (id: string) => {
-    await awardService.delete(id);
-    setDeleteConfirmId(null);
-    fetchRecords();
+    setNotification(null);
+    try {
+      await awardService.delete(id);
+      setDeleteConfirmId(null);
+      setNotification({ type: 'success', message: `Award ${id} deleted from Firestore.` });
+      await fetchRecords();
+    } catch (err: any) {
+      setNotification({ type: 'error', message: err?.message || 'Failed to delete award.' });
+    }
   };
 
   const filtered = awards.filter((a) => {
@@ -123,6 +157,29 @@ export const AdminAwards: React.FC = () => {
         <AdminNavbar title="Grand Laurels & Award Registry" />
 
         <main className="p-space-lg lg:p-space-xl flex flex-col gap-space-lg max-w-7xl">
+          {notification && (
+            <div
+              role="alert"
+              className={`p-4 rounded-2xl border flex items-center justify-between gap-3 text-xs sm:text-sm font-medium ${
+                notification.type === 'success'
+                  ? 'bg-emerald-500/10 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                  : 'bg-rose-500/10 border-rose-500/40 text-rose-700 dark:text-rose-300'
+              }`}
+            >
+              <div className="flex items-center gap-2">
+                {notification.type === 'success' ? (
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                ) : (
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                )}
+                <span>{notification.message}</span>
+              </div>
+              <button type="button" onClick={() => setNotification(null)} className="p-1">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+
           {/* Controls Bar */}
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-space-md bg-surface-container rounded-3xl p-space-md border border-outline-variant/30 shadow-lg">
             <div className="relative flex-1 min-w-[240px]">
@@ -172,7 +229,16 @@ export const AdminAwards: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-surface-variant/30">
-                  {filtered.length === 0 ? (
+                  {loading ? (
+                    <tr>
+                      <td colSpan={6} className="py-12 text-center text-outline">
+                        <div className="inline-flex items-center gap-2">
+                          <Loader2 className="w-4 h-4 animate-spin text-primary" />
+                          <span>Loading awards from Firestore...</span>
+                        </div>
+                      </td>
+                    </tr>
+                  ) : filtered.length === 0 ? (
                     <tr>
                       <td colSpan={6} className="py-12 text-center text-outline">
                         No award records match the criteria.

@@ -18,7 +18,7 @@ import {
   AlertCircle, 
   ArrowUpRight,
   Database,
-  ExternalLink
+  Loader2
 } from 'lucide-react';
 
 export const AdminDashboard: React.FC = () => {
@@ -27,10 +27,12 @@ export const AdminDashboard: React.FC = () => {
   const [awards, setAwards] = useState<AwardRecord[]>([]);
   const [enquiries, setEnquiries] = useState<ContactEnquiry[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    const fetchData = async () => {
-      setLoading(true);
+  const fetchData = async () => {
+    setLoading(true);
+    setError(null);
+    try {
       const [regs, certs, awds, enqs] = await Promise.all([
         registrationService.getAll(),
         certificateService.getAll(),
@@ -41,9 +43,14 @@ export const AdminDashboard: React.FC = () => {
       setCertificates(certs);
       setAwards(awds);
       setEnquiries(enqs);
+    } catch (err: any) {
+      setError(err?.message || 'Failed to load dashboard records from Firestore.');
+    } finally {
       setLoading(false);
-    };
+    }
+  };
 
+  useEffect(() => {
     fetchData();
   }, []);
 
@@ -74,12 +81,12 @@ export const AdminDashboard: React.FC = () => {
               <Database className="w-5 h-5 text-primary shrink-0" />
               <div>
                 <span className="font-label-md text-label-md text-on-surface font-semibold block">
-                  Data Synchronization Node: {firebaseActive ? 'Google Cloud Firestore Connected' : 'Local Storage Engine Active'}
+                  Data Synchronization Node: {firebaseActive ? 'Google Cloud Firestore Connected' : 'Firebase Not Configured'}
                 </span>
                 <span className="text-xs text-on-surface-variant">
                   {firebaseActive 
-                    ? 'All applicant and certificate records sync directly to cloud collections.' 
-                    : 'Running in zero-latency local database mode. Connect Firebase environment variables in .env for production.'}
+                    ? 'All registrations, enquiries, certificates, awards, and settings sync directly with Firestore.' 
+                    : 'Firebase configuration missing. Please verify environment settings.'}
                 </span>
               </div>
             </div>
@@ -90,6 +97,30 @@ export const AdminDashboard: React.FC = () => {
               Configure Settings
             </Link>
           </div>
+
+          {/* Error / Loading State */}
+          {error && (
+            <div className="p-4 rounded-2xl bg-rose-500/10 border border-rose-500/40 text-rose-700 dark:text-rose-300 text-xs sm:text-sm flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <AlertCircle className="w-5 h-5 shrink-0" />
+                <span>{error}</span>
+              </div>
+              <button
+                type="button"
+                onClick={fetchData}
+                className="px-3 py-1.5 rounded-lg bg-surface-container border border-outline-variant/40 text-xs font-bold uppercase text-primary"
+              >
+                Retry
+              </button>
+            </div>
+          )}
+
+          {loading && (
+            <div className="flex items-center gap-2 text-xs text-on-surface-variant">
+              <Loader2 className="w-4 h-4 animate-spin text-primary" />
+              <span>Loading live Firestore metrics...</span>
+            </div>
+          )}
 
           {/* Metric Cards Grid */}
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-space-md">

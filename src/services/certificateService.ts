@@ -4,7 +4,7 @@ import {
   CERTIFICATE_FIXED_EVENT_DATE,
   CERTIFICATE_FIXED_VENUE,
 } from '../types';
-import { auth, db, isFirebaseConfigured } from './firebase';
+import { auth, getFirebaseFirestore } from './firebase';
 import { deleteCloudinaryAssetByToken } from './cloudinaryCertificateService';
 import {
   collection,
@@ -16,7 +16,6 @@ import {
 } from 'firebase/firestore';
 
 const CERTIFICATES_COLLECTION = 'certificates';
-const LOCAL_STORAGE_KEY = 'icg_certificates_v2';
 
 export function normalizeCertificateNumber(raw: string): string {
   return raw.trim().toUpperCase();
@@ -35,9 +34,9 @@ function normalizeRecord(raw: Record<string, any>, fallbackDocId?: string): Cert
     return null;
   }
 
-  const fileFormat = String(raw.fileFormat || '').toLowerCase() || (
-    certificateUrl.toLowerCase().includes('.pdf') ? 'pdf' : 'jpg'
-  );
+  const fileFormat =
+    String(raw.fileFormat || '').toLowerCase() ||
+    (certificateUrl.toLowerCase().includes('.pdf') ? 'pdf' : 'jpg');
 
   const resourceType: CertificateResourceType =
     raw.cloudinaryResourceType === 'raw' || fileFormat === 'pdf' ? 'raw' : 'image';
@@ -60,26 +59,6 @@ function normalizeRecord(raw: Record<string, any>, fallbackDocId?: string): Cert
   };
 }
 
-function getLocalCertificates(): CertificateRecord[] {
-  try {
-    const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed
-      .map((item) => normalizeRecord(item))
-      .filter((item): item is CertificateRecord => item !== null);
-  } catch {
-    return [];
-  }
-}
-
-function saveLocalCertificates(records: CertificateRecord[]): void {
-  try {
-    localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(records));
-  } catch {}
-}
-
 function sortNewestFirst(records: CertificateRecord[]): CertificateRecord[] {
   return [...records].sort((a, b) => {
     const tA = Date.parse(a.createdAt || '') || 0;
@@ -89,10 +68,10 @@ function sortNewestFirst(records: CertificateRecord[]): CertificateRecord[] {
 }
 
 function ensureAdminFirebaseAuth(): { ok: boolean; error?: string } {
-  if (isFirebaseConfigured() && auth && !auth.currentUser) {
+  if (!auth?.currentUser) {
     return {
       ok: false,
-      error: 'Administrator Firebase session expired or not authenticated. Please log in again.',
+      error: 'Administrator Firebase session is not authenticated. Please log in again.',
     };
   }
   return { ok: true };
@@ -112,43 +91,29 @@ export interface SaveCertificatePayload {
 
 export const certificateService = {
   async getAll(): Promise<CertificateRecord[]> {
-    if (isFirebaseConfigured() && db) {
-      const snapshot = await getDocs(collection(db, CERTIFICATES_COLLECTION));
-      const records: CertificateRecord[] = [];
-      snapshot.forEach((docSnap) => {
-        const normalized = normalizeRecord(docSnap.data(), docSnap.id);
-        if (normalized) {
-          records.push(normalized);
-        }
-      });
-      return sortNewestFirst(records);
-    }
-
-    return sortNewestFirst(getLocalCertificates());
+    const db = getFirebaseFirestore();
+    const snapshot = await getDocs(collection(db, CERTIFICATES_COLLECTION));
+    const records: CertificateRecord[] = [];
+    snapshot.forEach((docSnap) => {
+      const normalized = normalizeRecord(docSnap.data(), docSnap.id);
+      if (normalized) {
+        records.push(normalized);
+      }
+    });
+    return sortNewestFirst(records);
   },
 
   async verifyByNumber(certificateNumber: string): Promise<CertificateRecord | null> {
     const normalized = normalizeCertificateNumber(certificateNumber);
     if (!normalized) return null;
 
+    const db = getFirebaseFirestore();
     const docId = toCertificateDocId(normalized);
-
-    if (isFirebaseConfigured() && db) {
-      const snap = await getDoc(doc(db, CERTIFICATES_COLLECTION, docId));
-      if (!snap.exists()) {
-        return null;
-      }
-      return normalizeRecord(snap.data(), snap.id);
+    const snap = await getDoc(doc(db, CERTIFICATES_COLLECTION, docId));
+    if (!snap.exists()) {
+      return null;
     }
-
-    const local = getLocalCertificates();
-    return (
-      local.find(
-        (c) =>
-          c.id === docId ||
-          normalizeCertificateNumber(c.certificateNumber) === normalized
-      ) || null
-    );
+    return normalizeRecord(snap.data(), snap.id);
   },
 
   async create(
@@ -165,6 +130,11 @@ export const certificateService = {
     }
     if (!payload.certificateUrl) {
       return { success: false, error: 'Please upload a certificate file before saving.' };
+    }
+
+    const authCheck = ensureAdminFirebaseAuth();
+    if (!authCheck.ok) {
+      return { success: false, error: authCheck.error };
     }
 
     const docId = toCertificateDocId(normalizedNumber);
@@ -187,42 +157,25 @@ export const certificateService = {
       updatedAt: now,
     };
 
-    if (isFirebaseConfigured() && db) {
-      const authCheck = ensureAdminFirebaseAuth();
-      if (!authCheck.ok) {
-        return { success: false, error: authCheck.error };
-      }
-
-      try {
-        const docRef = doc(db, CERTIFICATES_COLLECTION, docId);
-        const existingSnap = await getDoc(docRef);
-        if (existingSnap.exists()) {
-          return {
-            success: false,
-            error: `Certificate Number "${normalizedNumber}" already exists. Duplicate Certificate IDs are not allowed.`,
-          };
-        }
-
-        await setDoc(docRef, newRecord);
-        return { success: true, certificate: newRecord };
-      } catch (err: any) {
+    try {
+      const db = getFirebaseFirestore();
+      const docRef = doc(db, CERTIFICATES_COLLECTION, docId);
+      const existingSnap = await getDoc(docRef);
+      if (existingSnap.exists()) {
         return {
           success: false,
-          error: err?.message || 'Failed to save certificate to Firestore.',
+          error: `Certificate Number "${normalizedNumber}" already exists. Duplicate Certificate IDs are not allowed.`,
         };
       }
-    }
 
-    const local = getLocalCertificates();
-    if (local.some((c) => c.id === docId || normalizeCertificateNumber(c.certificateNumber) === normalizedNumber)) {
+      await setDoc(docRef, newRecord);
+      return { success: true, certificate: newRecord };
+    } catch (err: any) {
       return {
         success: false,
-        error: `Certificate Number "${normalizedNumber}" already exists. Duplicate Certificate IDs are not allowed.`,
+        error: err?.message || 'Failed to save certificate to Firestore.',
       };
     }
-
-    saveLocalCertificates([newRecord, ...local]);
-    return { success: true, certificate: newRecord };
   },
 
   async update(
@@ -240,6 +193,11 @@ export const certificateService = {
     }
     if (!payload.certificateUrl) {
       return { success: false, error: 'Please upload a certificate file before saving.' };
+    }
+
+    const authCheck = ensureAdminFirebaseAuth();
+    if (!authCheck.ok) {
+      return { success: false, error: authCheck.error };
     }
 
     const oldDocId = existingRecord.id;
@@ -265,89 +223,55 @@ export const certificateService = {
       updatedAt: new Date().toISOString(),
     };
 
-    if (isFirebaseConfigured() && db) {
-      const authCheck = ensureAdminFirebaseAuth();
-      if (!authCheck.ok) {
-        return { success: false, error: authCheck.error };
+    try {
+      const db = getFirebaseFirestore();
+      const newDocRef = doc(db, CERTIFICATES_COLLECTION, newDocId);
+
+      if (newDocId !== oldDocId) {
+        const conflictSnap = await getDoc(newDocRef);
+        if (conflictSnap.exists()) {
+          return {
+            success: false,
+            error: `Certificate Number "${normalizedNumber}" already exists. Duplicate Certificate IDs are not allowed.`,
+          };
+        }
+        await setDoc(newDocRef, updatedRecord);
+        await deleteDoc(doc(db, CERTIFICATES_COLLECTION, oldDocId));
+      } else {
+        await setDoc(newDocRef, updatedRecord);
       }
 
-      try {
-        const newDocRef = doc(db, CERTIFICATES_COLLECTION, newDocId);
-
-        if (newDocId !== oldDocId) {
-          const conflictSnap = await getDoc(newDocRef);
-          if (conflictSnap.exists()) {
-            return {
-              success: false,
-              error: `Certificate Number "${normalizedNumber}" already exists. Duplicate Certificate IDs are not allowed.`,
-            };
-          }
-          await setDoc(newDocRef, updatedRecord);
-          await deleteDoc(doc(db, CERTIFICATES_COLLECTION, oldDocId));
-        } else {
-          await setDoc(newDocRef, updatedRecord);
-        }
-
-        if (fileReplaced && existingRecord.cloudinaryDeleteToken) {
-          await deleteCloudinaryAssetByToken(existingRecord.cloudinaryDeleteToken);
-        }
-
-        return { success: true, certificate: updatedRecord };
-      } catch (err: any) {
-        return {
-          success: false,
-          error: err?.message || 'Failed to update certificate in Firestore.',
-        };
+      if (fileReplaced && existingRecord.cloudinaryDeleteToken) {
+        await deleteCloudinaryAssetByToken(existingRecord.cloudinaryDeleteToken);
       }
-    }
 
-    const local = getLocalCertificates();
-    if (
-      newDocId !== oldDocId &&
-      local.some((c) => c.id === newDocId || normalizeCertificateNumber(c.certificateNumber) === normalizedNumber)
-    ) {
+      return { success: true, certificate: updatedRecord };
+    } catch (err: any) {
       return {
         success: false,
-        error: `Certificate Number "${normalizedNumber}" already exists. Duplicate Certificate IDs are not allowed.`,
+        error: err?.message || 'Failed to update certificate in Firestore.',
       };
     }
-
-    const nextLocal = local.map((c) => (c.id === oldDocId ? updatedRecord : c));
-    saveLocalCertificates(nextLocal);
-
-    if (fileReplaced && existingRecord.cloudinaryDeleteToken) {
-      await deleteCloudinaryAssetByToken(existingRecord.cloudinaryDeleteToken);
-    }
-
-    return { success: true, certificate: updatedRecord };
   },
 
   async delete(record: CertificateRecord): Promise<{ success: boolean; error?: string }> {
-    if (isFirebaseConfigured() && db) {
-      const authCheck = ensureAdminFirebaseAuth();
-      if (!authCheck.ok) {
-        return { success: false, error: authCheck.error };
-      }
-
-      try {
-        await deleteDoc(doc(db, CERTIFICATES_COLLECTION, record.id));
-        if (record.cloudinaryDeleteToken) {
-          await deleteCloudinaryAssetByToken(record.cloudinaryDeleteToken);
-        }
-        return { success: true };
-      } catch (err: any) {
-        return {
-          success: false,
-          error: err?.message || 'Failed to delete certificate from Firestore.',
-        };
-      }
+    const authCheck = ensureAdminFirebaseAuth();
+    if (!authCheck.ok) {
+      return { success: false, error: authCheck.error };
     }
 
-    const local = getLocalCertificates();
-    saveLocalCertificates(local.filter((c) => c.id !== record.id));
-    if (record.cloudinaryDeleteToken) {
-      await deleteCloudinaryAssetByToken(record.cloudinaryDeleteToken);
+    try {
+      const db = getFirebaseFirestore();
+      await deleteDoc(doc(db, CERTIFICATES_COLLECTION, record.id));
+      if (record.cloudinaryDeleteToken) {
+        await deleteCloudinaryAssetByToken(record.cloudinaryDeleteToken);
+      }
+      return { success: true };
+    } catch (err: any) {
+      return {
+        success: false,
+        error: err?.message || 'Failed to delete certificate from Firestore.',
+      };
     }
-    return { success: true };
   },
 };

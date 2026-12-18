@@ -1,8 +1,7 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
-import { AdminUser } from '../types';
-import { authService, AuthState } from '../services/authService';
-import { auth, isFirebaseConfigured } from '../services/firebase';
+import { authService, AuthState, mapFirebaseUserToAdmin } from '../services/authService';
+import { auth } from '../services/firebase';
 
 interface AuthContextType extends AuthState {
   login: (email: string, pass: string) => Promise<{ success: boolean; error?: string }>;
@@ -11,37 +10,41 @@ interface AuthContextType extends AuthState {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-const ADMIN_STORAGE_KEY = 'icg_admin_session';
-
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [state, setState] = useState<AuthState>(() => {
-    if (isFirebaseConfigured() && auth) {
-      return { isAuthenticated: false, user: null, loading: true };
+    if (typeof window === 'undefined' || !auth) {
+      return { isAuthenticated: false, user: null, loading: false };
     }
-    return authService.getInitialState();
+    return { isAuthenticated: false, user: null, loading: true };
   });
 
   useEffect(() => {
-    if (!isFirebaseConfigured() || !auth) return;
+    if (!auth) {
+      setState({ isAuthenticated: false, user: null, loading: false });
+      return;
+    }
 
-    const unsubscribe = onAuthStateChanged(auth, (fbUser) => {
-      if (fbUser) {
-        const adminUser: AdminUser = {
-          email: fbUser.email || '',
-          name: fbUser.displayName || 'Administrator',
-          role: 'superadmin',
-        };
-        try {
-          localStorage.setItem(ADMIN_STORAGE_KEY, JSON.stringify(adminUser));
-        } catch {}
-        setState({ isAuthenticated: true, user: adminUser, loading: false });
-      } else {
-        try {
-          localStorage.removeItem(ADMIN_STORAGE_KEY);
-        } catch {}
+    const unsubscribe = onAuthStateChanged(
+      auth,
+      (fbUser) => {
+        if (fbUser) {
+          setState({
+            isAuthenticated: true,
+            user: mapFirebaseUserToAdmin(fbUser),
+            loading: false,
+          });
+        } else {
+          setState({
+            isAuthenticated: false,
+            user: null,
+            loading: false,
+          });
+        }
+      },
+      () => {
         setState({ isAuthenticated: false, user: null, loading: false });
       }
-    });
+    );
 
     return () => unsubscribe();
   }, []);
@@ -52,10 +55,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (res.success && res.user) {
       setState({ isAuthenticated: true, user: res.user, loading: false });
       return { success: true };
-    } else {
-      setState((prev) => ({ ...prev, loading: false }));
-      return { success: false, error: res.error };
     }
+    setState((prev) => ({ ...prev, loading: false }));
+    return { success: false, error: res.error };
   };
 
   const logout = async () => {
