@@ -26,7 +26,7 @@ export const FAQ: React.FC = () => {
     {
       category: 'Event & Venue Details',
       q: 'When and where will the event take place?',
-      a: 'The event is scheduled for 21 December 2026 in the National Capital Region (Delhi / NCR). Program timings run from 10:00 AM to 6:00 PM IST. Registered candidates will receive their designated venue hall address and entry pass badge via WhatsApp.',
+      a: 'The event is scheduled for 21 December 2026 at City Palace Banquet Hall, Delhi. Program timings run from 10:00 AM to 6:00 PM IST. Registered candidates will receive their designated venue hall address and entry pass badge via WhatsApp.',
     },
     {
       category: 'Makeup Seminar & Competition',

@@ -33,7 +33,7 @@ export const INITIAL_SITE_SETTINGS: SiteSettings = {
   },
   contactEmail: 'eventregistration@jantalive.in',
   contactPhone: '+91 8750505355',
-  contactAddress: 'Delhi / NCR, India',
+  contactAddress: 'City Palace Banquet Hall, Delhi',
   socialHandles: {
     instagramJantaLive: 'https://instagram.com/jantalivenews',
     instagramDevenJha: 'https://instagram.com/devenjhaproductions',

@@ -22,7 +22,7 @@ export const CONTACT_DETAILS = {
   whatsappUrl: 'https://wa.me/918750505355',
   email: 'eventregistration@jantalive.in',
   emailMailto: 'mailto:eventregistration@jantalive.in',
-  location: 'Delhi / NCR',
+  location: 'City Palace Banquet Hall, Delhi',
   timing: '10:00 AM – 6:00 PM IST',
 };
 
@@ -31,7 +31,7 @@ export const EVENT_DETAILS = {
   subtitle: 'Mr / Miss / Mrs',
   date: '21 December 2026',
   time: '10:00 AM – 6:00 PM',
-  location: 'Delhi / NCR',
+  location: 'City Palace Banquet Hall, Delhi',
   presentedBy: 'Janta Live News & Deven Jha Productions',
   organizers: 'Deven Jha & Ritu Jha',
   celebrityGuest: 'Jividha Sharma — Bollywood Actress',
@@ -94,7 +94,7 @@ export const VENUE_VIDEO_DETAILS = {
   videoUrl: 'https://jantalive.in/wp-content/uploads/2026/10/iconic-evet-venu-video.mp4',
   posterUrl: 'https://jantalive.in/wp-content/uploads/2026/10/Iconic-Creation-Awards-Gala-1.jpg',
   sectionTitle: 'Explore Our Event Venue',
-  sectionBadge: 'Official Event Location • Delhi / NCR',
+  sectionBadge: 'Official Event Location • City Palace Banquet Hall, Delhi',
   cardTitle: 'Explore the Banquet Hall for Our December 21 Event',
   englishDescription: [
     '❤️ Dear Friends, take a look at the banquet hall prepared for our special event on December 21, 2026!',

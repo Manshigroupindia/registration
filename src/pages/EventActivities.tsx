@@ -33,7 +33,7 @@ export const EventActivities: React.FC = () => {
           </h1>
 
           <p className="font-body-lg text-body-lg text-on-surface-variant max-w-3xl mt-space-md leading-relaxed">
-            Four pillars of creative excellence staged seamlessly in Delhi NCR. Discover the comprehensive program of masterclasses, competitive catwalks, and celebrity coronations.
+            Four pillars of creative excellence staged seamlessly at City Palace Banquet Hall, Delhi. Discover the comprehensive program of masterclasses, competitive catwalks, and celebrity coronations.
           </p>
 
           <div className="mt-space-lg flex flex-wrap items-center justify-center gap-space-lg font-label-md text-label-md text-on-surface">

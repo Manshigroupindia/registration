@@ -2,7 +2,7 @@
 
 **Presented by:** Janta Live News & Deven Jha Productions  
 **Event Date:** 21 December 2026  
-**Event Location:** Delhi / NCR  
+**Event Location:** City Palace Banquet Hall, Delhi  
 **Event Time:** 10:00 AM to 6:00 PM IST  
 **Honorable Organizers:** Deven Jha & Ritu Jha  
 **Guest of Honour:** Jividha Sharma — Bollywood Actress  

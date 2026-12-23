@@ -5,13 +5,28 @@ import { doc, getDoc, setDoc } from 'firebase/firestore';
 
 const SETTINGS_COLLECTION = 'siteSettings';
 const SETTINGS_DOC_ID = 'global';
+const NEW_EVENT_VENUE = 'City Palace Banquet Hall, Delhi';
+
+function isLegacyDelhiNcrValue(val?: string): boolean {
+  if (!val) return false;
+  return /^(delhi\s*\/?\s*ncr(\s*,\s*india)?)$/i.test(val.trim());
+}
 
 export const settingsService = {
   async getSettings(): Promise<SiteSettings> {
     const db = getFirebaseFirestore();
     const snap = await getDoc(doc(db, SETTINGS_COLLECTION, SETTINGS_DOC_ID));
     if (snap.exists()) {
-      return snap.data() as SiteSettings;
+      const data = snap.data() as SiteSettings;
+      return {
+        ...data,
+        eventLocation: isLegacyDelhiNcrValue(data.eventLocation)
+          ? NEW_EVENT_VENUE
+          : data.eventLocation,
+        contactAddress: isLegacyDelhiNcrValue(data.contactAddress)
+          ? NEW_EVENT_VENUE
+          : data.contactAddress,
+      };
     }
     return INITIAL_SITE_SETTINGS;
   },

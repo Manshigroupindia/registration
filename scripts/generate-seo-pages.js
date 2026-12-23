@@ -53,10 +53,10 @@ const ROUTES_CONFIG = [
       eventAttendanceMode: 'https://schema.org/OfflineEventAttendanceMode',
       location: {
         '@type': 'Place',
-        name: 'Delhi / NCR',
+        name: 'City Palace Banquet Hall, Delhi',
         address: {
           '@type': 'PostalAddress',
-          addressLocality: 'Delhi / NCR',
+          addressLocality: 'City Palace Banquet Hall, Delhi',
           addressRegion: 'Delhi',
           addressCountry: 'IN',
         },
@@ -175,7 +175,7 @@ const ROUTES_CONFIG = [
           name: 'When and where will the event take place?',
           acceptedAnswer: {
             '@type': 'Answer',
-            text: 'The event is scheduled for 21 December 2026 in the National Capital Region (Delhi / NCR) from 10:00 AM to 6:00 PM IST.',
+            text: 'The event is scheduled for 21 December 2026 at City Palace Banquet Hall, Delhi. Program timings run from 10:00 AM to 6:00 PM IST.',
           },
         },
         {
