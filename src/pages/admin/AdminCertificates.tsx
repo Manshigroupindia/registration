@@ -35,6 +35,7 @@ import {
   ExternalLink,
   Download,
   Lock,
+  Award,
 } from 'lucide-react';
 
 interface UploadedFileState {
@@ -65,9 +66,10 @@ export const AdminCertificates: React.FC = () => {
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingRecord, setEditingRecord] = useState<CertificateRecord | null>(null);
 
-  // Form fields (ONLY the 5 required fields)
+  // Form fields
   const [certificateNumber, setCertificateNumber] = useState('');
   const [participantName, setParticipantName] = useState('');
+  const [awardReceived, setAwardReceived] = useState('');
   const [uploadedFile, setUploadedFile] = useState<UploadedFileState | null>(null);
 
   // Local preview & upload progress state
@@ -183,6 +185,7 @@ export const AdminCertificates: React.FC = () => {
     setEditingRecord(null);
     setCertificateNumber('');
     setParticipantName('');
+    setAwardReceived('');
     setUploadedFile(null);
     setLocalPreviewUrl('');
     setLocalPreviewType(null);
@@ -210,6 +213,7 @@ export const AdminCertificates: React.FC = () => {
     setEditingRecord(record);
     setCertificateNumber(record.certificateNumber);
     setParticipantName(record.participantName);
+    setAwardReceived(record.awardReceived || '');
     setUploadedFile({
       certificateUrl: record.certificateUrl,
       cloudinaryPublicId: record.cloudinaryPublicId,
@@ -364,6 +368,7 @@ export const AdminCertificates: React.FC = () => {
       const payload = {
         certificateNumber: normalizedNum,
         participantName: trimmedName,
+        awardReceived: awardReceived.trim() || undefined,
         certificateUrl: uploadedFile.certificateUrl,
         cloudinaryPublicId: uploadedFile.cloudinaryPublicId,
         cloudinaryResourceType: uploadedFile.cloudinaryResourceType,
@@ -450,7 +455,8 @@ export const AdminCertificates: React.FC = () => {
     if (!q) return true;
     return (
       c.certificateNumber.toLowerCase().includes(q) ||
-      c.participantName.toLowerCase().includes(q)
+      c.participantName.toLowerCase().includes(q) ||
+      Boolean(c.awardReceived && c.awardReceived.toLowerCase().includes(q))
     );
   });
 
@@ -502,7 +508,7 @@ export const AdminCertificates: React.FC = () => {
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search by Certificate Number or Participant Name..."
+                placeholder="Search by Certificate Number, Name, or Award..."
                 className="w-full pl-10 pr-space-md py-2.5 bg-surface-container-high rounded-xl text-body-sm text-on-surface placeholder:text-outline focus:outline-none focus:ring-1 focus:ring-primary border border-outline-variant/30"
               />
             </div>
@@ -546,8 +552,8 @@ export const AdminCertificates: React.FC = () => {
               </div>
 
               <form onSubmit={handleSaveCertificate} className="flex flex-col gap-space-md">
-                {/* Editable Fields: Certificate Number & Participant Name */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-space-md">
+                {/* Editable Fields: Certificate Number, Participant Name & Award Received */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-space-md items-start">
                   <div className="flex flex-col gap-1.5">
                     <label
                       htmlFor="admin-cert-number"
@@ -566,22 +572,42 @@ export const AdminCertificates: React.FC = () => {
                     />
                   </div>
 
-                  <div className="flex flex-col gap-1.5">
-                    <label
-                      htmlFor="admin-participant-name"
-                      className="font-label-sm text-xs uppercase text-outline font-semibold"
-                    >
-                      Participant Name *
-                    </label>
-                    <input
-                      id="admin-participant-name"
-                      type="text"
-                      required
-                      value={participantName}
-                      onChange={(e) => setParticipantName(e.target.value)}
-                      placeholder="Enter participant's full name"
-                      className="p-3 rounded-xl bg-surface-container-high text-on-surface text-sm border border-outline-variant/40 focus:outline-none focus:ring-1 focus:ring-primary"
-                    />
+                  <div className="flex flex-col gap-space-md">
+                    <div className="flex flex-col gap-1.5">
+                      <label
+                        htmlFor="admin-participant-name"
+                        className="font-label-sm text-xs uppercase text-outline font-semibold"
+                      >
+                        Participant Name *
+                      </label>
+                      <input
+                        id="admin-participant-name"
+                        type="text"
+                        required
+                        value={participantName}
+                        onChange={(e) => setParticipantName(e.target.value)}
+                        placeholder="Enter participant's full name"
+                        className="p-3 rounded-xl bg-surface-container-high text-on-surface text-sm border border-outline-variant/40 focus:outline-none focus:ring-1 focus:ring-primary"
+                      />
+                    </div>
+
+                    <div className="flex flex-col gap-1.5">
+                      <label
+                        htmlFor="admin-award-received"
+                        className="font-label-sm text-xs uppercase text-outline font-semibold flex items-center gap-1.5"
+                      >
+                        <Award className="w-3.5 h-3.5 text-primary" />
+                        <span>Award Received (Optional)</span>
+                      </label>
+                      <input
+                        id="admin-award-received"
+                        type="text"
+                        value={awardReceived}
+                        onChange={(e) => setAwardReceived(e.target.value)}
+                        placeholder="e.g. Best Makeup Artist"
+                        className="p-3 rounded-xl bg-surface-container-high text-on-surface text-sm border border-outline-variant/40 focus:outline-none focus:ring-1 focus:ring-primary"
+                      />
+                    </div>
                   </div>
                 </div>
 
@@ -833,8 +859,14 @@ export const AdminCertificates: React.FC = () => {
                           <td className="py-3.5 px-space-md font-mono text-primary font-bold whitespace-nowrap">
                             {c.certificateNumber}
                           </td>
-                          <td className="py-3.5 px-space-md font-semibold text-on-surface">
-                            {c.participantName}
+                          <td className="py-3.5 px-space-md">
+                            <div className="font-semibold text-on-surface">{c.participantName}</div>
+                            {c.awardReceived && (
+                              <span className="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-full bg-primary/15 border border-primary/30 text-primary text-[11px] font-semibold">
+                                <Award className="w-3 h-3 shrink-0" />
+                                <span>{c.awardReceived}</span>
+                              </span>
+                            )}
                           </td>
                           <td className="py-3.5 px-space-md text-xs text-on-surface-variant whitespace-nowrap">
                             {c.eventDate}
@@ -923,6 +955,12 @@ export const AdminCertificates: React.FC = () => {
                 <h3 className="font-title-lg text-base sm:text-lg text-on-surface font-bold truncate">
                   {viewRecord.participantName}
                 </h3>
+                {viewRecord.awardReceived && (
+                  <span className="inline-flex items-center gap-1 mt-1 px-2.5 py-0.5 rounded-full bg-primary/15 border border-primary/30 text-primary text-xs font-semibold">
+                    <Award className="w-3.5 h-3.5 shrink-0" />
+                    <span>{viewRecord.awardReceived}</span>
+                  </span>
+                )}
               </div>
 
               <div className="flex items-center gap-2 flex-wrap">
@@ -967,7 +1005,15 @@ export const AdminCertificates: React.FC = () => {
             </div>
 
             <div className="p-4 sm:p-6 bg-surface-container-lowest flex flex-col gap-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div className={`grid grid-cols-1 ${viewRecord.awardReceived ? 'sm:grid-cols-3' : 'sm:grid-cols-2'} gap-3 text-xs`}>
+                {viewRecord.awardReceived && (
+                  <div className="p-3 rounded-xl bg-surface-container border border-primary/30">
+                    <span className="text-outline uppercase block">Award Received</span>
+                    <span className="font-bold text-primary mt-0.5 block">
+                      {viewRecord.awardReceived}
+                    </span>
+                  </div>
+                )}
                 <div className="p-3 rounded-xl bg-surface-container border border-outline-variant/30">
                   <span className="text-outline uppercase block">Event Date</span>
                   <span className="font-semibold text-on-surface mt-0.5 block">

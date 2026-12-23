@@ -28,6 +28,7 @@ export function toCertificateDocId(certificateNumber: string): string {
 function normalizeRecord(raw: Record<string, any>, fallbackDocId?: string): CertificateRecord | null {
   const certificateNumber = String(raw.certificateNumber || raw.id || fallbackDocId || '').trim();
   const participantName = String(raw.participantName || '').trim();
+  const awardReceived = raw.awardReceived ? String(raw.awardReceived).trim() : '';
   const certificateUrl = String(raw.certificateUrl || '').trim();
 
   if (!certificateNumber || !participantName || !certificateUrl) {
@@ -45,6 +46,7 @@ function normalizeRecord(raw: Record<string, any>, fallbackDocId?: string): Cert
     id: String(raw.id || toCertificateDocId(certificateNumber)),
     certificateNumber,
     participantName,
+    ...(awardReceived ? { awardReceived } : {}),
     eventDate: CERTIFICATE_FIXED_EVENT_DATE,
     venue: CERTIFICATE_FIXED_VENUE,
     certificateUrl,
@@ -82,6 +84,7 @@ function ensureAdminFirebaseAuth(): { ok: boolean; error?: string } {
 export interface SaveCertificatePayload {
   certificateNumber: string;
   participantName: string;
+  awardReceived?: string;
   certificateUrl: string;
   cloudinaryPublicId: string;
   cloudinaryResourceType: CertificateResourceType;
@@ -125,6 +128,7 @@ export const certificateService = {
   ): Promise<{ success: boolean; certificate?: CertificateRecord; error?: string }> {
     const normalizedNumber = normalizeCertificateNumber(payload.certificateNumber);
     const cleanParticipant = payload.participantName.trim();
+    const cleanAward = (payload.awardReceived || '').trim();
 
     if (!normalizedNumber) {
       return { success: false, error: 'Certificate Number is required.' };
@@ -148,6 +152,7 @@ export const certificateService = {
       id: docId,
       certificateNumber: normalizedNumber,
       participantName: cleanParticipant,
+      ...(cleanAward ? { awardReceived: cleanAward } : {}),
       eventDate: CERTIFICATE_FIXED_EVENT_DATE,
       venue: CERTIFICATE_FIXED_VENUE,
       certificateUrl: payload.certificateUrl,
@@ -190,6 +195,7 @@ export const certificateService = {
   ): Promise<{ success: boolean; certificate?: CertificateRecord; error?: string }> {
     const normalizedNumber = normalizeCertificateNumber(payload.certificateNumber);
     const cleanParticipant = payload.participantName.trim();
+    const cleanAward = (payload.awardReceived || '').trim();
 
     if (!normalizedNumber) {
       return { success: false, error: 'Certificate Number is required.' };
@@ -216,6 +222,7 @@ export const certificateService = {
       id: newDocId,
       certificateNumber: normalizedNumber,
       participantName: cleanParticipant,
+      ...(cleanAward ? { awardReceived: cleanAward } : {}),
       eventDate: CERTIFICATE_FIXED_EVENT_DATE,
       venue: CERTIFICATE_FIXED_VENUE,
       certificateUrl: payload.certificateUrl,

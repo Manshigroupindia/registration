@@ -64,6 +64,7 @@ export interface CertificateRecord {
   id: string; // Normalized Firestore document ID derived from certificateNumber
   certificateNumber: string; // Unique Certificate ID entered by admin
   participantName: string; // Participant full name
+  awardReceived?: string; // Optional award conferred to certificate holder
   eventDate: string; // Fixed: "21 December 2026"
   venue: string; // Fixed: "City Palace Banquet, New Delhi"
   certificateUrl: string; // Cloudinary secure_url

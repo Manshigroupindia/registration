@@ -16,6 +16,7 @@ import {
   FileText,
   Image as ImageIcon,
   X,
+  Award,
 } from 'lucide-react';
 import { SEO } from '../components/common/SEO';
 import { CertificateRecord } from '../types';
@@ -394,6 +395,22 @@ export const CertificateVerification: React.FC = () => {
                       </span>
                     </div>
                   </div>
+
+                  {record.awardReceived && (
+                    <div className="p-4 rounded-2xl bg-surface-container-low border border-primary/35 sm:col-span-2 flex items-start gap-3">
+                      <div className="w-9 h-9 rounded-xl bg-primary/15 text-primary flex items-center justify-center shrink-0 border border-primary/30">
+                        <Award className="w-4 h-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <span className="font-label-sm text-[11px] uppercase tracking-wider text-outline block">
+                          Award Received
+                        </span>
+                        <span className="font-title-lg text-base sm:text-lg text-primary font-bold block break-words mt-0.5">
+                          {record.awardReceived}
+                        </span>
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 {/* Action Buttons */}
@@ -458,9 +475,17 @@ export const CertificateVerification: React.FC = () => {
                       Certificate Preview ({record.fileFormat.toUpperCase()})
                     </span>
                   </div>
-                  <span className="font-mono text-xs text-primary font-semibold shrink-0">
-                    {record.certificateNumber}
-                  </span>
+                  <div className="flex items-center gap-2 flex-wrap justify-end">
+                    {record.awardReceived && (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-primary/15 border border-primary/30 text-primary text-xs font-semibold">
+                        <Award className="w-3.5 h-3.5 shrink-0" />
+                        <span>{record.awardReceived}</span>
+                      </span>
+                    )}
+                    <span className="font-mono text-xs text-primary font-semibold shrink-0">
+                      {record.certificateNumber}
+                    </span>
+                  </div>
                 </div>
 
                 <div className="relative w-full min-h-[260px] bg-surface-container-lowest p-3 sm:p-6">
