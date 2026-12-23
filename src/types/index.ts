@@ -20,6 +20,15 @@ export type ExperienceLevel = 'Beginner' | 'Intermediate' | 'Professional';
 
 export type RegistrationStatus = 'pending' | 'approved' | 'rejected' | 'waitlisted';
 
+export interface ParticipantAward {
+  id: string;
+  awardName: string;
+  category: string;
+  description: string;
+  createdAt: string;
+  updatedAt?: string;
+}
+
 export interface Registration {
   id: string; // e.g. ICG-2026-REG-1042
   fullName: string;
@@ -39,6 +48,7 @@ export interface Registration {
   photoUrl?: string;
   termsAccepted: boolean;
   status: RegistrationStatus;
+  awards?: ParticipantAward[];
   createdAt: string;
   notes?: string;
 }

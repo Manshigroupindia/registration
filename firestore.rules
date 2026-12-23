@@ -25,7 +25,8 @@ service cloud.firestore {
                     && isNonEmptyString(request.resource.data.email, 150)
                     && request.resource.data.phone is string
                     && request.resource.data.phone.matches('^[6-9][0-9]{9}$')
-                    && isNonEmptyString(request.resource.data.category, 120);
+                    && isNonEmptyString(request.resource.data.category, 120)
+                    && !('awards' in request.resource.data);
       allow read, update, delete: if isAdmin();
     }
 

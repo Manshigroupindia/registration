@@ -1,4 +1,4 @@
-import { Registration, RegistrationStatus } from '../types';
+import { ParticipantAward, Registration, RegistrationStatus } from '../types';
 import { getFirebaseFirestore } from './firebase';
 import {
   collection,
@@ -153,6 +153,22 @@ export const registrationService = {
     await updateDoc(doc(db, REGISTRATIONS_COLLECTION, id), updates);
   },
 
+  async updateAwards(id: string, awards: ParticipantAward[]): Promise<ParticipantAward[]> {
+    const db = getFirebaseFirestore();
+    const sanitizedAwards: ParticipantAward[] = awards.map((award) => ({
+      id: award.id,
+      awardName: award.awardName.trim(),
+      category: award.category.trim(),
+      description: award.description.trim(),
+      createdAt: award.createdAt,
+      ...(award.updatedAt ? { updatedAt: award.updatedAt } : {}),
+    }));
+    await updateDoc(doc(db, REGISTRATIONS_COLLECTION, id), {
+      awards: sanitizedAwards,
+    });
+    return sanitizedAwards;
+  },
+
   async delete(id: string, record?: Registration): Promise<void> {
     const db = getFirebaseFirestore();
     await deleteDoc(doc(db, REGISTRATIONS_COLLECTION, id));
@@ -187,25 +203,39 @@ export const registrationService = {
       'Interested In',
       'Experience Level',
       'Portfolio URL',
+      'Awards',
       'Status',
       'Submission Date',
     ];
 
-    const rows = records.map((r) => [
-      `"${r.id}"`,
-      `"${r.fullName}"`,
-      `"${r.category}"`,
-      `"${r.email}"`,
-      `"+91 ${r.phone}"`,
-      `"${r.dob}"`,
-      `"${r.city}"`,
-      `"${r.state}"`,
-      `"${r.interestedIn.join(', ')}"`,
-      `"${r.experienceLevel}"`,
-      `"${r.portfolioUrl || 'N/A'}"`,
-      `"${r.status}"`,
-      `"${new Date(r.createdAt).toLocaleDateString()}"`,
-    ]);
+    const rows = records.map((r) => {
+      const awardsSummary =
+        r.awards && r.awards.length > 0
+          ? r.awards
+              .map((a) => {
+                const details = [a.category, a.description].filter(Boolean).join(' - ');
+                return details ? `${a.awardName} (${details})` : a.awardName;
+              })
+              .join(' | ')
+          : 'No Award';
+
+      return [
+        `"${r.id}"`,
+        `"${r.fullName}"`,
+        `"${r.category}"`,
+        `"${r.email}"`,
+        `"+91 ${r.phone}"`,
+        `"${r.dob}"`,
+        `"${r.city}"`,
+        `"${r.state}"`,
+        `"${r.interestedIn.join(', ')}"`,
+        `"${r.experienceLevel}"`,
+        `"${r.portfolioUrl || 'N/A'}"`,
+        `"${awardsSummary.replace(/"/g, '""')}"`,
+        `"${r.status}"`,
+        `"${new Date(r.createdAt).toLocaleDateString()}"`,
+      ];
+    });
 
     const csvContent =
       'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map((e) => e.join(','))].join('\n');
